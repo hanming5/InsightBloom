@@ -1,7 +1,11 @@
 import base64
+import asyncio
+import json
 import subprocess
 import unittest
 from unittest.mock import patch
+from fastapi.exceptions import RequestValidationError
+from starlette.requests import Request
 from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
@@ -24,6 +28,25 @@ def sig_structure(payload: bytes) -> bytes:
 
 
 class TicketSignerTests(unittest.TestCase):
+    def test_request_validation_diagnostics_never_echo_submitted_values(self):
+        request = Request({
+            "type": "http", "method": "POST", "path": "/internal/v1/tickets/sign",
+            "headers": [], "query_string": b"", "server": ("test", 80),
+            "client": ("127.0.0.1", 1), "scheme": "http", "http_version": "1.1",
+        })
+        error = RequestValidationError([{
+            "loc": ("body", "payload"), "msg": "String should have at least 1 character",
+            "type": "string_too_short", "input": "sensitive-payload",
+        }])
+
+        response = asyncio.run(app.request_validation_error(request, error))
+        content = json.loads(response.body)
+
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(content["detail"][0]["loc"], ["body", "payload"])
+        self.assertNotIn("input", content["detail"][0])
+        self.assertNotIn(b"sensitive-payload", response.body)
+
     def test_authentication_is_required_and_constant_time_checked(self):
         app.TOKEN = "a-dedicated-test-token"
         app.authorize("Bearer a-dedicated-test-token")

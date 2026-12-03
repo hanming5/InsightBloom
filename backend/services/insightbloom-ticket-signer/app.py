@@ -9,6 +9,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import subprocess
@@ -16,12 +17,15 @@ import threading
 import uuid
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
+from starlette.responses import JSONResponse
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+LOGGER = logging.getLogger("ticket_signer")
 TOKEN = os.environ.get("TICKET_SIGNER_API_TOKEN", "")
 STORE_PREFIX = "insightbloom/ticket-signing/events"
 MAX_PAYLOAD = 16_384
@@ -38,6 +42,25 @@ class SignResponse(BaseModel):
     keyId: str
     publicKeySpki: str
     signature: str
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Expose schema locations for diagnosis without logging or echoing submitted values."""
+    errors = [
+        {
+            "loc": list(error.get("loc", ())),
+            "msg": error.get("msg", "Invalid request"),
+            "type": error.get("type", "value_error"),
+        }
+        for error in exc.errors()
+    ]
+    summary = ",".join(
+        f"{'.'.join(str(part) for part in error['loc'])}:{error['type']}"
+        for error in errors
+    )
+    LOGGER.warning("request schema rejected path=%s fields=%s", request.url.path, summary)
+    return JSONResponse(status_code=422, content={"detail": errors})
 
 
 def authorize(authorization: Annotated[str | None, Header()] = None) -> None:

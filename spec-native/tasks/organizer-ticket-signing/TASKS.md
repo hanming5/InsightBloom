@@ -83,6 +83,8 @@ Documentar ciclo de vida/recuperación/rotación de clave, preparar ruta de reem
 
 ### TASK-ORGANIZER-TICKET-0001 - Emisión automática de boletos con firma de InsightBloom
 
+> **Update 2026-12-03T07:00:40Z:** Diagnóstico K3s (2026-12-03): users y ticket-signer desplegados desde commits compatibles y Ready; las llamadas POST /internal/v1/tickets/sign devolvieron 422. El cliente Java descarta el cuerpo de error y el log de acceso de FastAPI no conserva ubicación de validación. Se agregó un handler de 422 que registra solo ubicación/tipo y quita inputs de respuesta; falta desplegarlo y observar una reejecución autorizada antes de identificar y corregir el dato exacto.
+
 > **Update 2026-11-26T23:41:24Z:** Implementación de aplicación y GitOps completada localmente. Validaciones observadas: Maven users 433 tests; signer Python 3 tests; frontend typecheck/build; Helm lint/template; manifiesto SOPS descifrado y campos presentes; git diff --check. El checkout público/protegido usa TicketUseCase y en PLATFORM emite con firma antes de responder. No se desplegó el pod ni se ejecutó smoke test de clúster; eventos existentes conservan ORGANIZER hasta cambiar su modo.
 
 > **Update 2026-11-26T23:08:58Z:** Implementing site-managed per-event Ed25519 signing through a dedicated internal gopass-backed signer pod. User approved automatic signatures for new events, completion of pending tickets on enablement, online-only validation, and organizer signing compatibility.
