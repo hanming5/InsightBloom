@@ -15,7 +15,11 @@ import java.util.Map;
 public final class HttpPlatformTicketSigner implements PlatformTicketSigner {
     private final URI endpoint;
     private final String token;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+    // HTTP/1.1 explícito: con el valor por defecto (HTTP/2) el cliente pide un upgrade h2c sobre
+    // http://, uvicorn lo rechaza y el cuerpo del POST se pierde (422 body:missing en el firmador).
+    private final HttpClient client = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(2)).build();
 
     public HttpPlatformTicketSigner(final String baseUrl, final String token) {
         this.endpoint = URI.create(baseUrl.replaceAll("/$", "") + "/internal/v1/tickets/sign");
