@@ -31,6 +31,7 @@
       .issue-row
         input(v-model.number="batchQuantity" type="number" min="2" max="200" aria-label="Cantidad de boletos anónimos" placeholder="Cantidad")
         BaseButton(variant="secondary" type="button" :loading="issuingBatch" :disabled="!batchQuantity || batchQuantity < 2" @click="issueBatch") Emitir {{ batchQuantity || '' }} boletos anónimos
+      p.field-hint(v-if="seatingMode === 'SEATED'") Cada boleto del lote recibe el siguiente asiento libre en orden ({{ freeSeats.length }} libres). Si no alcanzan, no se emite ninguno.
       p.field-hint Los lotes quedan protegidos y sin destinatario. Comparte para cada persona el enlace de activación de un solo uso; el código estático no permite hacer check-in. No exceden el aforo restante.
   .compose-card#compose-card
     h3 Comunicarse con inscritos
@@ -157,11 +158,12 @@ export default {
     const sendingEmail = ref(false)
     const emailFeedback = ref('')
     const emailFeedbackError = ref(false)
-    const canIssueBatch = computed(() => seatingMode.value !== 'SEATED')
     const seats = ref<VenueSeat[]>([])
     const seatCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
     const freeSeats = computed(() => seats.value.filter(seat => !seat.occupied)
       .sort((a, b) => seatCollator.compare(a.label, b.label)))
+    // En SEATED el backend asigna asientos libres en orden natural a cada boleto del lote.
+    const canIssueBatch = computed(() => seatingMode.value !== 'SEATED' || freeSeats.value.length >= 2)
 
     async function load() {
       if (!props.conferenceId || !auth.state.token) return
@@ -228,6 +230,8 @@ export default {
           capacity_exceeded: 'Esa cantidad excede el aforo restante del evento. No se emitió ningún boleto.',
           capability_not_available: 'Este evento no tiene habilitada la emisión de boletos.',
           seat_required: 'Este evento usa asientos; emite los boletos de uno en uno eligiendo el asiento.',
+          not_enough_free_seats: 'No quedan suficientes asientos libres para ese lote. No se emitió ningún boleto.',
+          seat_already_taken: 'Otro boleto ocupó un asiento mientras se emitía el lote. No se emitió ningún boleto; inténtalo de nuevo.',
           conference_expired: 'El evento ya terminó y no admite nuevos boletos.',
           quantity_invalid: 'La cantidad debe ser un número entre 2 y 200.'
         }

@@ -189,6 +189,9 @@ export interface PublicConference {
   organizerPhotoBase64?: string | null
   /** True only for the current authenticated user; no ticket data is exposed. */
   hasTicket?: boolean
+  /** Identificador del evento; necesario para consultar el mapa de asientos. */
+  uuid?: string
+  seatingMode?: SeatingMode
 }
 
 // Fase C (DEC-0025): asiento de un Pod "neovim" compartido que el watchdog del seat-agent tuvo

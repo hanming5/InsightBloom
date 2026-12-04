@@ -19,6 +19,17 @@
               .quantity(aria-label="Cantidad")
                 span 1
               .product-price {{ formattedPrice }}
+        section.card.seat-choice(v-if="seated && !success && isFree && !privateTickets")
+          label.title Elige tu asiento
+          .seat-choice-body
+            p(v-if="!isAuthenticated") Inicia sesión para ver los asientos disponibles.
+            template(v-else-if="seatMapLoaded")
+              SeatMapCanvasPicker(v-if="seatMapConfig?.engine === 'SEATMAP_CANVAS'" :seats="seats" :layout-json="seatMapConfig.layoutJson" :model-value="selectedSeatUuid" @update:model-value="selectedSeatUuid = $event")
+              SeatMapPicker(v-else :image-url="venueImage" :seats="seats" :model-value="selectedSeatUuid" @update:model-value="selectedSeatUuid = $event")
+              p.seat-chosen(v-if="selectedSeat" role="status")
+                | Asiento elegido: #[strong {{ selectedSeat.label || 'Asiento asignado' }}] · #[code {{ selectedSeat.uuid }}]
+              p.seat-hint(v-else) Toca un asiento libre en el mapa.
+            LoadingState(v-else message="Cargando asientos…")
         //- Sin seccion de cupones hasta que exista la funcionalidad: un input deshabilitado
         //- "Disponible proximamente" solo genera dudas (auditoria UX 2026-07-26).
         section.card.checkout
@@ -62,7 +73,7 @@
                 span.checkout-closed(v-else-if="event.ticketSoldOut") Los boletos de este evento están agotados.
                 span.checkout-closed(v-else-if="event.ticketSalesClosed") La adquisición pública fue cerrada por el organizador. Solicita tu boleto directamente al organizador.
                 BaseLink.checkout-action(v-else-if="!isAuthenticated" :to="{ path: '/login', query: { redirect: `/events/${event.friendlyId}/checkout` } }") Inicia sesión
-                BaseButton.checkout-action(v-else-if="isFree && event.ticketPurchaseEnabled" type="button" :loading="submitting" @click="confirmFreeTicket") Confirmar boleto
+                BaseButton.checkout-action(v-else-if="isFree && event.ticketPurchaseEnabled" type="button" :loading="submitting" :disabled="seated && !selectedSeatUuid" @click="confirmFreeTicket") {{ seated && !selectedSeatUuid ? 'Elige un asiento para continuar' : 'Confirmar boleto' }}
                 span.checkout-closed(v-else-if="!event.ticketPurchaseEnabled") La adquisición de boletos no está disponible para este evento.
                 BaseButton.checkout-action(v-else type="button" disabled) Pago próximamente
               BaseLink.checkout-action(v-else-if="pendingSignature" :to="`/events/${event.friendlyId}`") Volver al evento
@@ -92,14 +103,16 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseLink from '@/components/ui/BaseLink.vue'
 import FeedbackMessage from '@/components/ui/FeedbackMessage.vue'
 import LoadingState from '@/components/ui/LoadingState.vue'
-import { getPublicConference, getUserProfile, requestPublicTicket } from '@/services/api/usersApi'
+import SeatMapCanvasPicker from '@/components/SeatMapCanvasPicker.vue'
+import SeatMapPicker from '@/components/SeatMapPicker.vue'
+import { getConferenceSeatMap, getPublicConference, getUserProfile, getVenueMapConfig, getVenueMapImage, requestPublicTicket } from '@/services/api/usersApi'
 import { useAuthStore } from '@/features/auth/authStore'
 import { sendOtp, verifyOtp } from '@/services/api/authApi'
-import type { PublicConference } from '@/services/api/types'
+import type { PublicConference, VenueMapConfig, VenueSeat } from '@/services/api/types'
 
 export default {
   name: 'PublicTicketCheckoutPage',
-  components: { AppHeader, BaseButton, BaseLink, FeedbackMessage, LoadingState },
+  components: { AppHeader, BaseButton, BaseLink, FeedbackMessage, LoadingState, SeatMapCanvasPicker, SeatMapPicker },
   setup() {
     const route = useRoute()
     const router = useRouter()
@@ -121,6 +134,26 @@ export default {
     const privateTickets = computed(() => event.value?.visibility === 'LISTED_PRIVATE_TICKETS')
     const isAuthenticated = computed(() => auth.isAuthenticated() && auth.state.role !== 'guest')
     const isFree = computed(() => Number(event.value?.ticketPrice || 0) === 0)
+    const seated = computed(() => event.value?.seatingMode === 'SEATED')
+    const seats = ref<VenueSeat[]>([])
+    const seatMapConfig = ref<VenueMapConfig | null>(null)
+    const venueImage = ref('')
+    const seatMapLoaded = ref(false)
+    const selectedSeatUuid = ref('')
+    const selectedSeat = computed(() => seats.value.find(seat => seat.uuid === selectedSeatUuid.value) || null)
+
+    async function loadSeats() {
+      if (!seated.value || !event.value?.uuid || !auth.state.token) return
+      const [config, map, image] = await Promise.all([
+        getVenueMapConfig(event.value.uuid, auth.state.token).catch(() => null),
+        getConferenceSeatMap(event.value.uuid, auth.state.token),
+        getVenueMapImage(event.value.uuid, auth.state.token).catch(() => '')
+      ])
+      seatMapConfig.value = config; seats.value = map; venueImage.value = image
+      if (selectedSeat.value?.occupied) selectedSeatUuid.value = ''
+      seatMapLoaded.value = true
+    }
+
     const formattedPrice = computed(() => isFree.value
       ? 'Gratis'
       : `${event.value?.ticketPrice || '0.00'} ${event.value?.ticketCurrency || 'MXN'}`)
@@ -140,6 +173,7 @@ export default {
       }
       try {
         event.value = await getPublicConference(route.params.friendlyId as string)
+        if (isAuthenticated.value) await loadSeats().catch(() => { actionError.value = 'No se pudo cargar el mapa de asientos.' })
         if (route.query.solicitar === '1') {
           await router.replace({ path: route.path })
           if (privateTickets.value && inviteToken.value && isAuthenticated.value) await confirmFreeTicket()
@@ -194,12 +228,14 @@ export default {
 
     async function confirmFreeTicket() {
       if (!event.value || !isAuthenticated.value || !auth.state.token || (privateTickets.value && !inviteToken.value)) return
+      if (seated.value && !selectedSeatUuid.value) { actionError.value = 'Elige un asiento antes de confirmar.'; return }
       submitting.value = true
       actionError.value = ''
       try {
         const ticket = await requestPublicTicket(event.value.friendlyId, auth.state.token, {
           maxDevices: maxDevices.value, enrollmentMethod: 'EMAIL_OTP',
-          inviteToken: privateTickets.value ? inviteToken.value : undefined
+          inviteToken: privateTickets.value ? inviteToken.value : undefined,
+          seatUuid: seated.value ? selectedSeatUuid.value : undefined
         })
         if (ticket.status === 'PENDING_SIGNATURE') {
           pendingSignature.value = true
@@ -211,7 +247,11 @@ export default {
         } else success.value = true
       } catch (e: any) {
         const code = e.response?.data?.error?.code
-        if (code === 'capacity_exceeded' || code === 'ticket_sold_out') {
+        if (code === 'seat_already_taken' || code === 'seat_not_found') {
+          actionError.value = 'Ese asiento acaba de ocuparse. Actualicé el mapa; elige otro.'
+          selectedSeatUuid.value = ''
+          await loadSeats().catch(() => undefined)
+        } else if (code === 'capacity_exceeded' || code === 'ticket_sold_out') {
           actionError.value = 'Los boletos de este evento se agotaron.'
           event.value.ticketSoldOut = true
           event.value.ticketPurchaseEnabled = false
@@ -233,7 +273,8 @@ export default {
       }
     }
 
-    return { event, loading, error, actionError, submitting, success, pendingSignature, maxDevices, isAuthenticated, isFree, formattedPrice, confirmFreeTicket, route, privateTickets, inviteToken, needsVerifiedEmail, verificationEmail, verificationCode, sendingCode, verifying, sendVerificationCode, verifyAndRequest }
+    return { seated, seats, seatMapConfig, venueImage, seatMapLoaded, selectedSeatUuid, selectedSeat,
+      event, loading, error, actionError, submitting, success, pendingSignature, maxDevices, isAuthenticated, isFree, formattedPrice, confirmFreeTicket, route, privateTickets, inviteToken, needsVerifiedEmail, verificationEmail, verificationCode, sendingCode, verifying, sendVerificationCode, verifyAndRequest }
   }
 }
 </script>
@@ -260,6 +301,7 @@ export default {
 .payment-panel { min-width: 0; }.payment-modal { max-width: 450px; border-radius: 26px; padding: 20px; }.payment-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; color: var(--color-heading); font-size: 18px; font-weight: 800; }.payment-heading small { color: var(--color-warning); font-size: 11px; }.payment-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }.payment-options button { height: 50px; border: 0; border-radius: 11px; background: var(--color-surface-muted); color: var(--color-text-muted); font-size: 11px; font-weight: 700; }.separator { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin: 10px 0 18px; color: var(--color-text-muted); }.separator span { height: 1px; background: var(--color-border-subtle); }.separator p { margin: 0; font-size: 11px; font-weight: 600; }.payment-fields { display: flex; flex-direction: column; gap: 6px; }.payment-fields label, .split-fields label { color: var(--color-text-muted); font-size: 10px; font-weight: 700; }.payment-fields .input-field { height: 40px; margin-bottom: 8px; }.split-fields { display: grid; grid-template-columns: 4fr 2fr; gap: 15px; }.split-fields > div { display: flex; flex-direction: column; gap: 6px; }.payment-note, .free-panel p { color: var(--color-text-muted); font-size: 12px; line-height: 1.5; }.payment-note { margin: 8px 0 0; }
 .free-panel { min-width: 0; min-height: 220px; border-radius: 20px; padding: 30px; }.free-panel-icon { display: grid; place-items: center; width: 62px; height: 62px; margin-bottom: 16px; border-radius: 12px; background: var(--color-primary-soft); font-size: 30px; }.free-panel h2 { margin: 0; color: var(--color-heading); }.free-panel p { margin: 10px 0 20px; }.security-note { padding: 12px; border-radius: 9px; background: var(--color-success-soft); color: var(--color-success); font-size: 12px; font-weight: 700; }
 .state { max-width: 980px; margin: 50px auto; padding: 30px; color: var(--color-text-muted); }.state-error { max-width: 980px; margin: 50px auto; padding: 30px; color: var(--color-danger-dark); }.checkout-feedback { margin: 0; padding: 0 16px 13px; color: var(--color-danger-dark); font-size: 12px; font-weight: 700; }
+.seat-choice { border-radius: 7px; }.seat-choice-body { display: grid; gap: 10px; padding: 14px; }.seat-chosen, .seat-hint { margin: 0; color: var(--color-text-secondary); font-size: 13px; overflow-wrap: anywhere; }.seat-chosen code { font-size: 11px; }
 .signature-pending { margin: 0; padding: 16px; border: 1px solid var(--color-warning, #d99a00); border-radius: 10px; background: var(--color-warning-soft, #fff8e6); line-height: 1.5; }.signature-pending p { margin: 6px 0 0; color: var(--color-text-secondary); }
 @media (max-width: 860px) { .checkout-main { padding: 28px 16px 55px; }.checkout-layout { grid-template-columns: minmax(0, 1fr); }.payment-modal { max-width: none; }.master-container { max-width: none; } }
 @media (max-width: 430px) { .product { grid-template-columns: 52px minmax(0, 1fr) 28px; }.product-art { width: 52px; height: 52px; }.product-price { grid-column: 2 / -1; grid-row: 2; text-align: right; }.checkout-footer { padding: 14px; }.free-panel { padding: 22px; }.coupon-form { grid-template-columns: 1fr; } }
