@@ -26,9 +26,10 @@
                 .t-detail-item
                   span.t-label Lugar
                   span.t-value {{ eventVenueLabel }}
-                .t-detail-item.t-seat(v-if="seatLabel")
+                .t-detail-item.t-seat(v-if="seatUuid")
                   span.t-label Asiento
-                  span.t-value {{ seatLabel }}
+                  span.t-value {{ seatLabel || 'Asiento asignado' }}
+                  code.t-seat-uuid(:title="'Identificador del asiento: ' + seatUuid") {{ seatUuid }}
                 .t-detail-item
                   span.t-label Modalidad
                   span.t-value {{ eventModeLabel }}
@@ -218,6 +219,9 @@ export default {
     const eventDateLabel = computed(() => eventDate.value || 'Por confirmar')
     const eventVenueLabel = computed(() => eventVenue.value || 'Por confirmar')
     const seatLabel = computed(() => (ticket.value && 'seatLabel' in ticket.value ? ticket.value.seatLabel : null) || '')
+    // El UUID del asiento siempre se muestra junto al nombre: permite comprobar en la puerta que
+    // el asiento impreso o mostrado coincide con el que firmó el organizador.
+    const seatUuid = computed(() => ticket.value?.seatUuid || '')
     const ticketOwnerLabel = computed(() => {
       if (auth.state.role === 'guest') return 'Invitado'
       return 'Asistente registrado'
@@ -384,7 +388,7 @@ export default {
       loading, ticket, claiming, ticketInput, guestName, error, claim, claimAsGuest, auth,
       seatMapConfig, venueSeats, selectedSeatUuid, seatMapLoaded, venueImage, reserveSelectedSeat,
       scanning, videoEl, toggleScanner, ticketUrl, eventName, eventSubtitle, eventDateLabel,
-      eventVenueLabel, seatLabel, eventModeLabel, ticketOwnerLabel, ticketStatusLabel, ticketStatusTone,
+      eventVenueLabel, seatLabel, seatUuid, eventModeLabel, ticketOwnerLabel, ticketStatusLabel, ticketStatusTone,
       isProtectedTicket, displayQrCode, presentation, hasLocalDeviceKey, startDeviceRecovery,
       devices, activeDeviceCount, revokeDevice
     }
@@ -437,6 +441,7 @@ export default {
 .t-value { font-size: 1rem; font-weight: 700; color: var(--t-text-main); overflow-wrap: anywhere; }
 .t-seat { grid-column: 1 / -1; }
 .t-seat .t-value { font-size: 1.6rem; color: var(--t-accent); }
+.t-seat-uuid { font-size: .78rem; color: var(--t-text-main); overflow-wrap: anywhere; }
 .t-perforation { display: flex; justify-content: space-between; height: 14px; align-items: center; position: relative; z-index: 2; background: var(--t-bg); }
 .t-perf-line { flex-grow: 1; height: 0; border-top: 2px dashed rgba(255,255,255,.25); margin: 0 24px; }
 .t-stub { padding: clamp(22px, 4vw, 34px); background: radial-gradient(circle at top left, transparent 1.2em, var(--t-bg-light) 1.25em), radial-gradient(circle at top right, transparent 1.2em, var(--t-bg-light) 1.25em); background-size: 51% 100%; background-position: top left, top right; background-repeat: no-repeat; display: flex; justify-content: space-between; align-items: center; gap: 24px; position: relative; }

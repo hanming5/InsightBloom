@@ -54,14 +54,23 @@ describe('TicketPage', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('shows the seat label, never the seat UUID', async () => {
+  it('always shows the seat UUID next to its label so staff can check it', async () => {
     vi.mocked(getMyIssuedTicket).mockResolvedValue(ticket() as never)
 
     const wrapper = mountPage()
     await flushPromises()
 
     expect(wrapper.find('.t-seat').text()).toContain('Fila A · 1')
-    expect(wrapper.text()).not.toContain('s1')
+    expect(wrapper.find('.t-seat-uuid').text()).toBe('s1')
+  })
+
+  it('shows the seat UUID even when the seat has no label', async () => {
+    vi.mocked(getMyIssuedTicket).mockResolvedValue(ticket({ seatLabel: null }) as never)
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    expect(wrapper.find('.t-seat-uuid').text()).toBe('s1')
   })
 
   it('sends a newly issued seat ticket to device activation', async () => {

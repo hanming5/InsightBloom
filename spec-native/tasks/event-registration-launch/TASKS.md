@@ -73,7 +73,7 @@ state = "in_progress"
 owner = ""
 dependencies = ["TASK-REG-0001", "TASK-REG-0002"]
 expected_files = ["frontend/web/src/pages/conference/TicketPage.vue", "backend/services/insightbloom-users (GetMyTicketUseCase, OrganizerTicketSignatureUseCase, plantillas de correo)"]
-close_criteria = "El boleto muestra 'Zona · Fila · Asiento' cuando el evento es SEATED; la carga firmada incluye el texto del asiento; nunca se muestra un UUID."
+close_criteria = "El boleto muestra 'Zona · Fila · Asiento' cuando el evento es SEATED; la carga firmada incluye el texto del asiento; el UUID del asiento se muestra siempre junto al texto."
 validation = ["Test de TicketPage con y sin asiento", "Test de la carga firmada con asiento"]
 ```
 

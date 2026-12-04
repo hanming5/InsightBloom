@@ -64,7 +64,10 @@ Un organizador nuevo, sin ayuda, puede en menos de 5 minutos:
 - **R1.** Un evento con lugares asignados (`SEATED`) no emite un boleto sin
   asiento. Un asiento tiene a lo más un boleto activo.
 - **R2.** El asiento se muestra legible ("Zona A · Fila C · Asiento 12") en el
-  boleto web, en el correo y en el paquete offline. Nunca se muestra un UUID.
+  boleto web, en el correo y en el paquete offline, y **siempre acompañado de su
+  UUID**. El nombre solo no basta contra el fraude: dos asientos pueden llamarse
+  igual o un boleto puede alterarse a mano; el UUID permite al staff comparar el
+  asiento del boleto con el firmado por el organizador.
 - **R3.** El asiento viaja dentro de la carga firmada del QR. El check-in
   muestra el asiento que dice la firma, no uno consultado aparte.
 - **R4.** Cambiar el asiento de un boleto emitido es una reasignación

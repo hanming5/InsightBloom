@@ -288,7 +288,7 @@ export interface Ticket {
   issuedByUserUuid: string
   recipientEmail?: string | null
   seatUuid?: string | null
-  /** Texto visible del asiento ("Fila A · 12"); nunca mostrar seatUuid. */
+  /** Texto visible del asiento ("Fila A · 12"); se muestra siempre junto a seatUuid. */
   seatLabel?: string | null
   status: TicketStatus
   claimedByUserUuid?: string | null

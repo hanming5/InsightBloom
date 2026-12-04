@@ -12,7 +12,7 @@
         label(for="ticket-seat") Asiento
         select#ticket-seat(v-model="seatUuid" aria-label="Asiento del boleto")
           option(value="" disabled) {{ freeSeats.length ? 'Elige un asiento libre' : 'No hay asientos libres' }}
-          option(v-for="seat in freeSeats" :key="seat.uuid" :value="seat.uuid") {{ seat.label }}
+          option(v-for="seat in freeSeats" :key="seat.uuid" :value="seat.uuid") {{ seat.label }} · {{ seat.uuid }}
       label(for="ticket-max-devices") Dispositivos
       select#ticket-max-devices(v-model.number="maxDevices" aria-label="Máximo de dispositivos por boleto")
         option(:value="1") 1 (recomendado)
@@ -65,7 +65,7 @@
           strong(v-if="ticket.status === 'PENDING_SIGNATURE'") En espera de la firma del organizador
           strong(v-else-if="!ticket.deviceMaxDevices") {{ ticket.ticketCode }}
           strong(v-else) Boleto protegido · {{ ticket.deviceMaxDevices }} dispositivo(s)
-          span.seat-label(v-if="ticket.seatLabel") Asiento {{ ticket.seatLabel }}
+          span.seat-label(v-if="ticket.seatUuid") Asiento {{ ticket.seatLabel || 'sin nombre' }} · #[code {{ ticket.seatUuid }}]
           StatusBadge(v-if="!ticket.operational" :status="ticket.status" :label="formatTicketStatusLabel(ticket.status)")
           StatusBadge(v-if="ticket.operational" status="ACTIVE" label="Operativo · no revocable")
           span.claimant(v-if="!ticket.operational && ticket.claimedByUserUuid")

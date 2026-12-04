@@ -107,14 +107,15 @@ export async function verifyOfflineTicketScan(bundle: OfflineTicketBundle, raw: 
 }
 
 /**
- * Texto del asiento incluido en el paquete firmado por el organizador. Solo se llama después de
- * verificar el paquete y la presentación; devuelve undefined si el boleto no tiene asiento.
+ * Asiento (UUID y texto) incluido en el paquete firmado por el organizador. Solo se llama después
+ * de verificar el paquete y la presentación; devuelve undefined si el boleto no tiene asiento.
  */
-export function offlineSeatLabel(bundle: OfflineTicketBundle | null, ticketUuid: string): string | undefined {
+export function offlineSeat(bundle: OfflineTicketBundle | null, ticketUuid: string): { uuid: string, label?: string } | undefined {
   if (!bundle) return undefined
   try {
-    const data = JSON.parse(bundle.payload) as { tickets?: Array<{ ticketUuid: string, seatLabel?: string | null }> }
-    return data.tickets?.find(item => item.ticketUuid === ticketUuid)?.seatLabel || undefined
+    const data = JSON.parse(bundle.payload) as { tickets?: Array<{ ticketUuid: string, seatUuid?: string | null, seatLabel?: string | null }> }
+    const ticket = data.tickets?.find(item => item.ticketUuid === ticketUuid)
+    return ticket?.seatUuid ? { uuid: ticket.seatUuid, label: ticket.seatLabel || undefined } : undefined
   } catch { return undefined }
 }
 
