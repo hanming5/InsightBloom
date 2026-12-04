@@ -840,7 +840,7 @@ export async function cloneVenueMap(conferenceId: string, sourceConferenceUuid: 
 
 export async function defineVenueSeats(
   conferenceId: string,
-  seats: Array<{ uuid?: string | null, label: string, x: number, y: number }>,
+  seats: Array<{ uuid?: string | null, label: string, zone?: string | null, row?: string | null, number?: string | null, x: number, y: number }>,
   token: string
 ): Promise<VenueSeat[]> {
   const res = await axios.put(`/api/users/api/v1/conferences/${conferenceId}/seats`, { seats }, authHeader(token))
@@ -851,7 +851,7 @@ export async function generateSeatLayout(
   conferenceId: string,
   description: string,
   token: string
-): Promise<Array<{ uuid: string | null, label: string, x: number, y: number }>> {
+): Promise<Array<{ uuid: string | null, label: string, zone?: string | null, row?: string | null, number?: string | null, x: number, y: number }>> {
   const res = await axios.post(`/api/users/api/v1/conferences/${conferenceId}/venue-map/generate-seats`,
     { description }, authHeader(token))
   return res.data.data.seats

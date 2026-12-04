@@ -7,14 +7,15 @@
       :key="seat.uuid"
       :class="{ occupied: seat.occupied, selected: seat.uuid === modelValue }"
       :style="{ left: `${seat.x * 100}%`, top: `${seat.y * 100}%` }"
-      :title="seat.label"
+      :title="seat.uuid ? `${seat.label} · ${seat.uuid}` : seat.label"
       @click.stop="selectSeat(seat)"
-    ) {{ seat.label }}
+    ) {{ shortSeatLabel(seat) }}
 </template>
 
 <script lang="ts">
 import { ref } from 'vue'
 import type { VenueSeat } from '@/services/api/types'
+import { shortSeatLabel } from '@/utils/seatLabel'
 
 export default {
   name: 'SeatMapPicker',
@@ -41,7 +42,7 @@ export default {
       emit('add-seat', { x, y })
     }
 
-    return { mapWrap, selectSeat, onMapClick }
+    return { mapWrap, selectSeat, onMapClick, shortSeatLabel }
   }
 }
 </script>

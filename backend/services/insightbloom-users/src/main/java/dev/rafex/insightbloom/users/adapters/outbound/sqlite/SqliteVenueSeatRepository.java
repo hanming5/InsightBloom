@@ -20,8 +20,8 @@ public class SqliteVenueSeatRepository implements VenueSeatRepository {
     @Override
     public void save(final VenueSeat seat) {
         final String sql = """
-            INSERT OR REPLACE INTO venue_seats (uuid, conference_uuid, label, x, y, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT OR REPLACE INTO venue_seats (uuid, conference_uuid, label, x, y, created_at, zone, row_label, seat_number)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
         try (Connection c = db.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, seat.getUuid());
@@ -30,6 +30,9 @@ public class SqliteVenueSeatRepository implements VenueSeatRepository {
             ps.setDouble(4, seat.getX());
             ps.setDouble(5, seat.getY());
             ps.setString(6, seat.getCreatedAt().toString());
+            ps.setString(7, seat.getZone());
+            ps.setString(8, seat.getRow());
+            ps.setString(9, seat.getNumber());
             ps.executeUpdate();
         } catch (final SQLException e) {
             throw new RuntimeException(e);
@@ -90,6 +93,7 @@ public class SqliteVenueSeatRepository implements VenueSeatRepository {
     private VenueSeat map(final ResultSet rs) throws SQLException {
         return new VenueSeat(
                 rs.getString("uuid"), rs.getString("conference_uuid"), rs.getString("label"),
+                rs.getString("zone"), rs.getString("row_label"), rs.getString("seat_number"),
                 rs.getDouble("x"), rs.getDouble("y"), Instant.parse(rs.getString("created_at")));
     }
 }

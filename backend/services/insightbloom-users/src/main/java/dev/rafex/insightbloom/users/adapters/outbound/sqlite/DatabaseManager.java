@@ -573,6 +573,10 @@ public class DatabaseManager {
                 )
             """);
             stmt.executeUpdate("CREATE INDEX IF NOT EXISTS idx_venue_seats_conference ON venue_seats(conference_uuid)");
+            // Zona, fila y número opcionales (TASK-REG-0002); los asientos existentes conservan su label.
+            ColumnMigrationHelper.addColumnIfMissing(conn, "venue_seats", "zone", "TEXT");
+            ColumnMigrationHelper.addColumnIfMissing(conn, "venue_seats", "row_label", "TEXT");
+            ColumnMigrationHelper.addColumnIfMissing(conn, "venue_seats", "seat_number", "TEXT");
 
             stmt.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS otp_codes (

@@ -3440,7 +3440,9 @@ public class ConferenceHandler extends BaseResourceHandler {
                         final String label = (String) seat.get("label");
                         final double x = seat.get("x") instanceof Number n ? n.doubleValue() : 0;
                         final double y = seat.get("y") instanceof Number n ? n.doubleValue() : 0;
-                        seats.add(new DefineVenueSeatsUseCase.SeatInput(seatUuid, label, x, y));
+                        seats.add(new DefineVenueSeatsUseCase.SeatInput(seatUuid, label,
+                                seatText(seat.get("zone")), seatText(seat.get("row")),
+                                seatText(seat.get("number")), x, y));
                     }
                 }
             }
@@ -3456,6 +3458,14 @@ public class ConferenceHandler extends BaseResourceHandler {
             sendError(jx, 500, "internal_error", "Internal server error");
         }
         return true;
+    }
+
+    /** Zona, fila o número del asiento como texto ("12" o 12); vacío equivale a ausente. */
+    private static String seatText(final Object value) {
+        if (value == null) return null;
+        final String s = value instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue())
+                ? String.valueOf(n.longValue()) : String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
     }
 
     private boolean handleGetSeatMap(final JettyHttpExchange jx, final String id) {

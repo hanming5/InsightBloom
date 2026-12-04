@@ -54,12 +54,13 @@ como Ticket aparece libre.
 ```toml
 id = "TASK-REG-0002"
 title = "Zona, fila y número en el asiento"
-state = "todo"
+state = "done"
 owner = ""
 dependencies = []
 expected_files = ["backend/services/insightbloom-users (VenueSeat, SqliteVenueSeatRepository, DatabaseManager)", "frontend/web/src/components/VenueMapCanvasEditor.vue"]
 close_criteria = "VenueSeat tiene zone, row y number opcionales y un texto visible derivado; los asientos existentes migran conservando su label."
 validation = ["Test de migración con asientos existentes", "mvn -pl insightbloom-users test"]
+completion_evidence = ["Rama feat/seat-zone-row-number. venue_seats gana zone, row_label y seat_number (TEXT, nullable) vía ColumnMigrationHelper; VenueSeat.composeLabel deriva 'Zona · Fila · Asiento' y conserva el label libre si no hay partes. VenueSeatZoneRowNumberTest (3/3) cubre composición, guardado + mapa y migración de una base existente que conserva 'A7'. GenerateSeatLayoutUseCaseTest 7/7 (IA devuelve zone/row/number), DefineVenueSeats 3/3, TicketSeatAssignment 12/12. Frontend: editor con campos Zona/Fila/Número y UUID visible, diseñador manual y mapa numerado generan fila/número; seatLabel.test.ts; npm test 208/208, typecheck y build OK. Sin prueba en navegador ni staging."]
 ```
 
 ### TASK-REG-0003 — Asiento visible en boleto, correo y QR
@@ -71,12 +72,13 @@ validation = ["Test de migración con asientos existentes", "mvn -pl insightbloo
 ```toml
 id = "TASK-REG-0003"
 title = "Asiento visible en boleto, correo y QR"
-state = "in_progress"
+state = "done"
 owner = ""
 dependencies = ["TASK-REG-0001", "TASK-REG-0002"]
 expected_files = ["frontend/web/src/pages/conference/TicketPage.vue", "backend/services/insightbloom-users (GetMyTicketUseCase, OrganizerTicketSignatureUseCase, plantillas de correo)"]
 close_criteria = "El boleto muestra 'Zona · Fila · Asiento' cuando el evento es SEATED; la carga firmada incluye el texto del asiento; el UUID del asiento se muestra siempre junto al texto."
 validation = ["Test de TicketPage con y sin asiento", "Test de la carga firmada con asiento"]
+completion_evidence = ["Con TASK-REG-0002 el label del asiento se deriva como 'Zona · Fila · Asiento' en el backend, así que boleto web, /tickets/me, emisión, correos, check-in y manifiesto offline firmado (seatLabel) muestran ese formato sin cambios adicionales, siempre con el UUID al lado. Pruebas previas: TicketPage.test.ts, TicketEmailTemplateSeatTest, offlineSeat.test.ts; nuevas: VenueSeatZoneRowNumberTest. La carga canónica firmada sigue con seatUuid. Sin prueba en staging."]
 ```
 
 ### TASK-REG-0004 — Check-in que muestra el asiento

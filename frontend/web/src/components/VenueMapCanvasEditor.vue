@@ -16,6 +16,9 @@
   .config-section(v-if="selectedShape !== 'custom'")
     .config-row
       .input-group
+        label(for="canvas-zone") Zona (opcional):
+        input#canvas-zone.input-field(v-model="layout.zone" type="text" maxlength="40" placeholder="Ej. Platea, VIP")
+      .input-group
         label Largo (metros):
         input.input-field(v-model.number="layout.width" type="number" min="5" max="100" @input="updatePreview")
       .input-group
@@ -71,6 +74,9 @@ interface Seat {
   x: number
   y: number
   label: string
+  zone?: string
+  row?: string
+  number?: string
 }
 
 export default {
@@ -86,7 +92,8 @@ export default {
       height: 15,
       seatsPerRow: 10,
       rows: 5,
-      totalSeats: 100
+      totalSeats: 100,
+      zone: ''
     })
 
     const previewSeats = ref<Seat[]>([])
@@ -121,7 +128,9 @@ export default {
             id: `seat-${seatNum}`,
             x: startX + col * spacingX + spacingX / 2,
             y: startY + row * spacingY + spacingY / 2,
-            label: `${String.fromCharCode(65 + row)}${col + 1}`
+            label: `${String.fromCharCode(65 + row)}${col + 1}`,
+            row: String.fromCharCode(65 + row),
+            number: String(col + 1)
           })
           seatNum++
         }
@@ -146,7 +155,8 @@ export default {
           id: `seat-${i + 1}`,
           x,
           y,
-          label: `S${i + 1}`
+          label: `S${i + 1}`,
+          number: String(i + 1)
         })
       }
       return seats
@@ -171,7 +181,9 @@ export default {
           id: `seat-${seatNum}`,
           x,
           y,
-          label: `L${i + 1}`
+          label: `L${i + 1}`,
+          zone: 'Izquierda',
+          number: String(i + 1)
         })
         seatNum++
       }
@@ -185,7 +197,9 @@ export default {
           id: `seat-${seatNum}`,
           x,
           y,
-          label: `R${i + 1}`
+          label: `R${i + 1}`,
+          zone: 'Derecha',
+          number: String(i + 1)
         })
         seatNum++
       }
@@ -200,7 +214,9 @@ export default {
           id: `seat-${seatNum}`,
           x,
           y,
-          label: `B${i + 1}`
+          label: `B${i + 1}`,
+          zone: 'Fondo',
+          number: String(i + 1)
         })
         seatNum++
       }
@@ -219,8 +235,12 @@ export default {
     }
 
     function saveLayout() {
+      const zone = layout.value.zone.trim()
       const seats = previewSeats.value.map(s => ({
         label: s.label,
+        zone: zone ? (s.zone ? `${zone} ${s.zone}` : zone) : (s.zone || null),
+        row: s.row || null,
+        number: s.number || null,
         x: (s.x - 50) / 300,
         y: (s.y - 20) / 280
       }))

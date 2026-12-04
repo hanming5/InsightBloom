@@ -24,11 +24,15 @@ public class GenerateSeatLayoutUseCase {
             circulo, etc). Convierte esa descripcion en una distribucion de asientos.
             Responde UNICAMENTE con un objeto JSON valido (sin texto adicional, sin markdown), con
             esta forma exacta:
-            {"seats": [{"label": "A1", "x": 0.12, "y": 0.34}, ...]}
+            {"seats": [{"zone": "Platea", "row": "A", "number": "1", "x": 0.12, "y": 0.34}, ...]}
             Reglas:
             - "x" e "y" son coordenadas RELATIVAS entre 0.0 y 1.0 (0,0 = esquina superior
               izquierda del recinto, 1,1 = esquina inferior derecha), nunca fuera de ese rango.
-            - "label" identifica el asiento de forma legible para el organizador (ej. fila+numero).
+            - "zone" es la seccion del recinto (ej. "Platea", "VIP", "Balcon"); "row" es la fila
+              (ej. "A", "B" o "1") y "number" el numero del asiento dentro de la fila (ej. "12").
+              Usa los nombres de zona y fila que aparezcan en la descripcion; si la descripcion no
+              menciona zonas, omite "zone". Cada combinacion zona+fila+numero debe ser unica.
+            - Solo si el lugar no tiene filas ni numeracion, usa "label" con un nombre legible.
             - Distribuye los asientos respetando la forma, filas/columnas, distancias y
               referencias descritas, manteniendo separacion proporcional entre ellos.
             - No agregues comentarios, explicaciones ni texto fuera del JSON.
@@ -70,14 +74,26 @@ public class GenerateSeatLayoutUseCase {
             if (!(item instanceof Map<?, ?> m)) {
                 throw new RuntimeException("llm_invalid_response: invalid seat entry");
             }
-            final String label = String.valueOf(m.get("label"));
+            final String zone = text(m.get("zone"));
+            final String row = text(m.get("row"));
+            final String number = text(m.get("number"));
+            final String label = dev.rafex.insightbloom.users.domain.model.VenueSeat.composeLabel(
+                    zone, row, number, text(m.get("label")));
             final double x = toDouble(m.get("x"));
             final double y = toDouble(m.get("y"));
             if (x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0) {
                 throw new RuntimeException("llm_invalid_response: coordinate out of range for seat " + label);
             }
-            return new DefineVenueSeatsUseCase.SeatInput(null, label, x, y);
+            return new DefineVenueSeatsUseCase.SeatInput(null, label, zone, row, number, x, y);
         }).toList();
+    }
+
+    /** Acepta texto o número ("12" o 12) y descarta vacíos. */
+    private static String text(final Object value) {
+        if (value == null) return null;
+        final String s = value instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue())
+                ? String.valueOf(n.longValue()) : String.valueOf(value).trim();
+        return s.isEmpty() ? null : s;
     }
 
     private static double toDouble(final Object value) {
