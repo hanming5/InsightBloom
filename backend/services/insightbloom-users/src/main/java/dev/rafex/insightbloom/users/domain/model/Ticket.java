@@ -22,6 +22,8 @@ public class Ticket {
     private String revokedByUserUuid;
     private Instant revokedAt;
     private String signedQrCode;
+    /** Texto visible del asiento ("Fila C · 12"); no se persiste, se resuelve al responder. */
+    private String seatLabel;
 
     public Ticket(final String conferenceUuid, final String issuedByUserUuid,
                   final String recipientEmail, final String seatUuid) {
@@ -126,6 +128,8 @@ public class Ticket {
     public Instant getRevokedAt() { return revokedAt; }
     public String getSignedQrCode() { return signedQrCode; }
     public void setSignedQrCode(final String signedQrCode) { this.signedQrCode = signedQrCode; }
+    public String getSeatLabel() { return seatLabel; }
+    public void setSeatLabel(final String seatLabel) { this.seatLabel = seatLabel; }
 
     public void markPendingSignature() { this.status = TicketStatus.PENDING_SIGNATURE; }
 }

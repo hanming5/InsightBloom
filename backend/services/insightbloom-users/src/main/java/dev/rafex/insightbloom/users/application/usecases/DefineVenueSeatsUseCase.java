@@ -26,6 +26,13 @@ public class DefineVenueSeatsUseCase {
         this.reservationRepository = reservationRepository;
     }
 
+    private java.util.function.Function<String, Set<String>> occupiedSeats;
+
+    /** Asientos con boleto activo o reserva; sin configurar solo se consideran reservas. */
+    public void configureOccupiedSeats(final java.util.function.Function<String, Set<String>> occupiedSeats) {
+        this.occupiedSeats = occupiedSeats;
+    }
+
     public record SeatInput(String uuid, String label, double x, double y) {}
 
     public Optional<List<VenueSeat>> execute(final String conferenceUuid, final String requestingUserUuid,
@@ -35,7 +42,8 @@ public class DefineVenueSeatsUseCase {
                 .map(c -> {
                     final Set<String> keptUuids = seats.stream()
                             .map(SeatInput::uuid).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
-                    final Set<String> reservedSeatUuids = reservationRepository.findByConference(conferenceUuid)
+                    final Set<String> reservedSeatUuids = occupiedSeats != null ? occupiedSeats.apply(conferenceUuid)
+                            : reservationRepository.findByConference(conferenceUuid)
                             .stream().map(dev.rafex.insightbloom.users.domain.model.Reservation::getSeatUuid)
                             .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
                     final boolean removesReservedSeat = venueSeatRepository.findByConference(conferenceUuid).stream()

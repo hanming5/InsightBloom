@@ -451,6 +451,7 @@ public class DatabaseManager {
             ColumnMigrationHelper.addColumnIfMissing(conn, "tickets", "device_enrollment_method", "TEXT NOT NULL DEFAULT 'LEGACY'");
             stmt.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tickets_conference ON tickets(conference_uuid)");
             stmt.executeUpdate("CREATE INDEX IF NOT EXISTS idx_tickets_claimed_user ON tickets(conference_uuid, claimed_by_user_uuid)");
+            createActiveSeatIndex(conn);
             stmt.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS organizer_ticket_signing_keys (
                     conference_uuid TEXT NOT NULL,
@@ -1214,6 +1215,35 @@ public class DatabaseManager {
      * con el boleto mas antiguo por conference_uuid+user_uuid) para que el INSERT...SELECT no
      * falle contra el propio constraint que se esta agregando.
      */
+    /**
+     * Un asiento tiene a lo más un boleto vigente por evento (DEC-0045). Si la base ya contiene
+     * asientos duplicados, no se revoca ningún boleto en silencio: se deja el índice sin crear,
+     * se informa en el log y la validación de TicketUseCase sigue impidiendo nuevos duplicados
+     * hasta que el organizador reasigne a mano.
+     */
+    private void createActiveSeatIndex(final Connection conn) throws SQLException {
+        try (Statement s = conn.createStatement();
+             ResultSet rs = s.executeQuery("""
+                 SELECT COUNT(*) FROM (
+                     SELECT 1 FROM tickets
+                     WHERE seat_uuid IS NOT NULL AND status NOT IN ('REVOKED', 'EXPIRED')
+                     GROUP BY conference_uuid, seat_uuid HAVING COUNT(*) > 1
+                 )
+             """)) {
+            if (rs.next() && rs.getInt(1) > 0) {
+                System.err.println("[db] " + rs.getInt(1) + " asiento(s) con más de un boleto vigente; "
+                        + "idx_tickets_active_seat no se creó hasta resolverlos");
+                return;
+            }
+        }
+        try (Statement s = conn.createStatement()) {
+            s.executeUpdate("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_active_seat ON tickets(conference_uuid, seat_uuid)
+                WHERE seat_uuid IS NOT NULL AND status NOT IN ('REVOKED', 'EXPIRED')
+            """);
+        }
+    }
+
     private void migrateReservationsUserUnique(final Connection conn) throws SQLException {
         String createSql = null;
         try (Statement s = conn.createStatement();

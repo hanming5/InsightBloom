@@ -199,6 +199,11 @@ public class UsersApplication {
         final var cloneVenueMapUseCase = new dev.rafex.insightbloom.users.application.usecases.CloneVenueMapUseCase(
                 conferenceRepo, venueMapConfigRepo, venueSeatRepo, defineVenueSeatsUseCase);
         final var getConferenceSeatMapUseCase = new GetConferenceSeatMapUseCase(venueSeatRepo, reservationRepo);
+        // Un asiento con boleto activo cuenta como ocupado igual que una reserva heredada (DEC-0045).
+        ticketUseCase.configureVenueSeats(venueSeatRepo);
+        organizerTicketSignatures.configureSeatLabels(ticketUseCase::seatLabels);
+        getConferenceSeatMapUseCase.configureOccupiedSeats(ticketUseCase::occupiedSeatUuids);
+        defineVenueSeatsUseCase.configureOccupiedSeats(ticketUseCase::occupiedSeatUuids);
         final var reserveSeatUseCase = new ReserveSeatUseCase(
                 conferenceRepo, reservationRepo, venueSeatRepo, userRepo, emailPort, frontendBaseUrl);
         final var joinConferenceUseCase = new JoinConferenceUseCase(
