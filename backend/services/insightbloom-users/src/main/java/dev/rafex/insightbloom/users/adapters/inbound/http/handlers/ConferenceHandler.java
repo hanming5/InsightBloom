@@ -2553,7 +2553,14 @@ public class ConferenceHandler extends BaseResourceHandler {
         try {
             final var v = validateTokenUseCase.execute(token);
             if (!v.valid()) { sendError(jx, 401, "token_invalid", "Invalid token"); return true; }
-            ticketUseCase.myTicket(id, v.subjectUuid()).ifPresentOrElse(
+            // Un boleto protegido recién emitido no está canjeado hasta registrar el dispositivo;
+            // se encuentra por el correo verificado de la cuenta para que pueda activarse.
+            final var ticket = ticketUseCase.myTicket(id, v.subjectUuid())
+                    .or(() -> "user".equals(v.kind()) ? userRepository.findByUuid(v.subjectUuid())
+                            .filter(u -> u.isEmailVerified())
+                            .flatMap(u -> ticketUseCase.pendingProtectedTicketForEmail(id, u.getEmail()))
+                            : java.util.Optional.empty());
+            ticket.ifPresentOrElse(
                     t -> sendOk(jx, 200, t),
                     () -> sendError(jx, 404, "no_ticket", "No tienes un boleto para esta conferencia"));
         } catch (Exception e) { sendError(jx, 500, "internal_error", "Internal server error"); }
@@ -3145,6 +3152,18 @@ public class ConferenceHandler extends BaseResourceHandler {
                 sendError(jx, 409, "capability_not_available", "El tipo de evento no habilita boletos");
                 return true;
             }
+            if (seatUuid != null && ticketUseCase != null) {
+                // DEC-0045: elegir asiento emite un boleto (Ticket), no una reserva heredada.
+                if ("guest".equalsIgnoreCase(v.role()) || !"user".equals(v.kind())) {
+                    sendError(jx, 403, "login_required", "Inicia sesión con tu cuenta para elegir asiento");
+                    return true;
+                }
+                final var buyer = userRepository.findByUuid(v.subjectUuid())
+                        .orElseThrow(() -> new IllegalArgumentException("user_not_found"));
+                final var ticket = ticketUseCase.requestSeat(id, buyer, seatUuid);
+                sendOk(jx, 201, ticket);
+                return true;
+            }
             final Reservation reservation = seatUuid != null
                     ? reserveSeatUseCase.execute(id, v.subjectUuid(), seatUuid)
                     : reserveGeneralUseCase.execute(id, v.subjectUuid());
@@ -3152,6 +3171,12 @@ public class ConferenceHandler extends BaseResourceHandler {
         } catch (final IllegalStateException e) {
             final String detail = switch (e.getMessage()) {
                 case "seat_already_taken" -> "Ese asiento ya fue reservado por alguien más";
+                case "verified_email_required" -> "Verifica el correo de tu cuenta antes de elegir asiento";
+                case "payment_required" -> "Este evento requiere pago. La integración de pagos aún no está habilitada";
+                case "ticket_sales_closed" -> "La emisión de boletos está cerrada para este evento";
+                case "capability_not_available", "seat_not_allowed" -> "Este evento no tiene lugares asignados";
+                case "conference_closed", "conference_expired" -> "El evento ya no está activo";
+                case "ticket_signer_not_configured" -> "La firma de boletos no está disponible; inténtalo más tarde";
                 case "staff_exempt_no_ticket_needed" ->
                         "Como organizador, admin o moderador ya tenés acceso garantizado -- no necesitás boleto";
                 default -> "No hay cupo disponible para esta conferencia";

@@ -47,11 +47,16 @@
     :message="lastResult.message"
     :tone="lastResult.ok ? 'success' : 'error'"
   )
+  p.seat-callout(v-if="lastResult?.ok && lastResult.seatUuid" role="status")
+    span Asiento
+    strong {{ lastResult.seatLabel || 'Asiento asignado' }}
+    code {{ lastResult.seatUuid }}
 
   .recent-list(v-if="recent.length")
     h3 Últimos check-ins
     .recent-item(v-for="r in recent" :key="r.uuid")
       code {{ r.ticketCode }}
+      span.recent-seat(v-if="r.seatUuid") {{ ('seatLabel' in r && r.seatLabel) || 'Asiento' }} · #[code {{ r.seatUuid }}]
       StatusBadge(:status="r.status" :label="formatStatusLabel(r.status)")
 </template>
 
@@ -65,7 +70,7 @@ import FormField from '@/components/ui/FormField.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { checkInIssuedTicket, checkInTicket, getConference, getOfflineTicketBundle, syncOfflineTicketScans } from '@/services/api/usersApi'
-import { verifyOfflineTicketBundle, verifyOfflineTicketScan, queueOfflineTicketScan, readOfflineTicketQueue, removeSyncedOfflineTicketScans, type OfflineTicketBundle } from '@/utils/ticketDeviceCrypto'
+import { offlineSeat, verifyOfflineTicketBundle, verifyOfflineTicketScan, queueOfflineTicketScan, readOfflineTicketQueue, removeSyncedOfflineTicketScans, type OfflineTicketBundle } from '@/utils/ticketDeviceCrypto'
 import type { Ticket, Reservation } from '@/services/api/types'
 import { useAuthStore } from '@/features/auth/authStore'
 import { formatStatusLabel } from '@/utils/status'
@@ -77,7 +82,7 @@ export default {
   setup(props: { conferenceId?: string }) {
     const auth = useAuthStore()
     const videoEl = ref<HTMLVideoElement | null>(null)
-    const lastResult = ref<{ ok: boolean, message: string } | null>(null)
+    const lastResult = ref<{ ok: boolean, message: string, seatLabel?: string, seatUuid?: string } | null>(null)
     const recent = ref<Array<Ticket | Reservation>>([])
     const conferenceName = ref('')
     const manualCode = ref('')
@@ -149,7 +154,9 @@ export default {
             const proof = await verifyOfflineTicketScan(offlineBundle.value, ticketCode, props.conferenceId)
             queueOfflineTicketScan({ ...proof, conferenceUuid: props.conferenceId, scanUuid: crypto.randomUUID(), scannedAt: Math.floor(Date.now() / 1000) })
             offlineQueue.value = readOfflineTicketQueue().filter(scan => scan.conferenceUuid === props.conferenceId)
-            lastResult.value = { ok: true, message: 'Boleto válido sin conexión. Check-in pendiente de sincronización.' }
+            lastResult.value = { ok: true, message: 'Boleto válido sin conexión. Check-in pendiente de sincronización.',
+              seatLabel: offlineSeat(offlineBundle.value, proof.ticketUuid)?.label,
+              seatUuid: offlineSeat(offlineBundle.value, proof.ticketUuid)?.uuid }
             return
           }
           const code = ticketError.response?.data?.error?.code
@@ -160,7 +167,9 @@ export default {
           if (status !== 404 && code !== 'ticket_not_found') throw ticketError
           reservation = await checkInTicket(props.conferenceId, ticketCode, auth.state.token as string)
         }
-        lastResult.value = { ok: true, message: 'Ingreso registrado' }
+        const seatLabel = 'seatLabel' in reservation ? reservation.seatLabel || undefined : undefined
+        const seatUuid = reservation.seatUuid || undefined
+        lastResult.value = { ok: true, message: seatUuid ? `Ingreso registrado · Asiento ${seatLabel || seatUuid}` : 'Ingreso registrado', seatLabel, seatUuid }
         recent.value = [reservation, ...recent.value].slice(0, 10)
       } catch (e: any) {
         lastResult.value = { ok: false, message: e.message === 'offline_bundle_missing'
@@ -364,6 +373,11 @@ h2 { color: var(--color-heading); margin-bottom: 16px; }
 .scan-feedback { text-align: center; font-weight: 600; margin-top: 16px; padding: 10px; border-radius: 8px; }
 .scan-feedback.tone-success { background: var(--color-success-soft); }
 .scan-feedback.tone-error { background: var(--color-danger-soft); color: var(--color-danger-dark); }
+.seat-callout { display: flex; flex-direction: column; align-items: center; margin: 12px 0 0; padding: 12px; border-radius: 8px; background: var(--color-success-soft); }
+.seat-callout span { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.seat-callout strong { font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; text-align: center; }
+.seat-callout code { font-size: 0.85rem; overflow-wrap: anywhere; text-align: center; }
+.recent-seat { font-weight: 600; }
 .recent-list { margin-top: 24px; }
 .recent-list h3 { color: var(--color-text-secondary); font-size: 0.9rem; margin-bottom: 8px; }
 .recent-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--color-surface-muted); }

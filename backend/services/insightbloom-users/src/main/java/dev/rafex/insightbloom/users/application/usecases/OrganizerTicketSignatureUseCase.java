@@ -167,6 +167,7 @@ public final class OrganizerTicketSignatureUseCase {
         }
         json.append("],\"tickets\":[");
         first = true;
+        final java.util.Map<String, String> labels = seatLabels == null ? java.util.Map.of() : seatLabels.apply(conferenceUuid);
         for (final Ticket ticket : tickets.findByConference(conferenceUuid)) {
             if (ticket.isOperational()) continue;
             if (ticket.getStatus() == TicketStatus.PENDING_SIGNATURE)
@@ -175,6 +176,8 @@ public final class OrganizerTicketSignatureUseCase {
             json.append("{\"ticketUuid\":\"").append(escape(ticket.getUuid())).append("\",\"status\":\"")
                     .append(ticket.getStatus().name()).append("\",\"issuedAt\":\"").append(ticket.getIssuedAt())
                     .append("\",\"seatUuid\":").append(ticket.getSeatUuid() == null ? "null" : "\"" + escape(ticket.getSeatUuid()) + "\"")
+                    .append(",\"seatLabel\":").append(ticket.getSeatUuid() == null || labels.get(ticket.getSeatUuid()) == null ? "null"
+                            : "\"" + escape(labels.get(ticket.getSeatUuid())) + "\"")
                     .append(",\"coseSign1\":").append(signatures.ticketSignature(conferenceUuid, ticket.getUuid())
                             .map(value -> "\"" + escape(value) + "\"").orElse("null")).append('}');
         }
@@ -191,6 +194,13 @@ public final class OrganizerTicketSignatureUseCase {
         signatures.saveOfflineDraft(conferenceUuid, payload, Instant.now().plusSeconds(10 * 60));
         return new OfflineManifest(payload, Base64.getUrlEncoder().withoutPadding().encodeToString(payload.getBytes(StandardCharsets.UTF_8)),
                 active.keyId(), expires);
+    }
+
+    private java.util.function.Function<String, java.util.Map<String, String>> seatLabels;
+
+    /** Texto visible de los asientos, para que el escáner offline muestre el lugar firmado. */
+    public void configureSeatLabels(final java.util.function.Function<String, java.util.Map<String, String>> seatLabels) {
+        this.seatLabels = seatLabels;
     }
 
     public void invalidateOfflinePackage(final String conferenceUuid) { signatures.invalidateOfflinePackage(conferenceUuid); }

@@ -862,7 +862,8 @@ export async function getConferenceSeatMap(conferenceId: string, token: string):
   return res.data.data
 }
 
-export async function reserveSeat(conferenceId: string, seatUuid: string, token: string): Promise<Reservation> {
+/** Elige asiento: emite un boleto protegido por dispositivo con ese lugar (DEC-0045). */
+export async function reserveSeat(conferenceId: string, seatUuid: string, token: string): Promise<Ticket> {
   const res = await axios.post(`/api/users/api/v1/conferences/${conferenceId}/reservations`,
     { seatUuid }, authHeader(token))
   return res.data.data

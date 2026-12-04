@@ -26,6 +26,10 @@
                 .t-detail-item
                   span.t-label Lugar
                   span.t-value {{ eventVenueLabel }}
+                .t-detail-item.t-seat(v-if="seatUuid")
+                  span.t-label Asiento
+                  span.t-value {{ seatLabel || 'Asiento asignado' }}
+                  code.t-seat-uuid(:title="'Identificador del asiento: ' + seatUuid") {{ seatUuid }}
                 .t-detail-item
                   span.t-label Modalidad
                   span.t-value {{ eventModeLabel }}
@@ -175,7 +179,9 @@ export default {
 
     async function startDeviceRecovery() {
       if (!ticket.value) return
-      if (auth.state.token) {
+      // Un boleto recién emitido aún no pertenece a la cuenta: se activa verificando el correo.
+      const unclaimed = 'claimedByUserUuid' in ticket.value && !ticket.value.claimedByUserUuid
+      if (auth.state.token && !unclaimed) {
         try {
           const link = await createTicketEnrollmentLink(props.conferenceId as string, ticket.value.uuid, auth.state.token)
           location.assign(link.url)
@@ -212,6 +218,10 @@ export default {
     })
     const eventDateLabel = computed(() => eventDate.value || 'Por confirmar')
     const eventVenueLabel = computed(() => eventVenue.value || 'Por confirmar')
+    const seatLabel = computed(() => (ticket.value && 'seatLabel' in ticket.value ? ticket.value.seatLabel : null) || '')
+    // El UUID del asiento siempre se muestra junto al nombre: permite comprobar en la puerta que
+    // el asiento impreso o mostrado coincide con el que firmó el organizador.
+    const seatUuid = computed(() => ticket.value?.seatUuid || '')
     const ticketOwnerLabel = computed(() => {
       if (auth.state.role === 'guest') return 'Invitado'
       return 'Asistente registrado'
@@ -297,13 +307,24 @@ export default {
       if (!auth.state.token || !selectedSeatUuid.value) return
       claiming.value = true; error.value = ''
       try {
-        ticket.value = await reserveSeat(props.conferenceId as string, selectedSeatUuid.value, auth.state.token)
+        const issued = await reserveSeat(props.conferenceId as string, selectedSeatUuid.value, auth.state.token)
+        ticket.value = issued
+        // Igual que la compra pública: el boleto protegido se activa registrando este dispositivo.
+        if (issued.status === 'ISSUED' && !issued.claimedByUserUuid && issued.ticketCode) {
+          location.assign(`/ticket-enroll?event=${encodeURIComponent(issued.conferenceUuid)}&ticketCode=${encodeURIComponent(issued.ticketCode)}`)
+        }
       } catch (e: any) {
         const code = e.response?.data?.error?.code
-        error.value = code === 'seat_already_taken'
-          ? 'Ese asiento acaba de ser reservado. Actualicé el mapa; selecciona otro.'
-          : e.response?.data?.error?.detail || 'No se pudo reservar el asiento.'
-        if (code === 'seat_already_taken') {
+        const messages: Record<string, string> = {
+          seat_already_taken: 'Ese asiento acaba de ocuparse. Actualicé el mapa; elige otro.',
+          seat_not_found: 'Ese asiento ya no existe en el mapa. Actualicé el mapa; elige otro.',
+          verified_email_required: 'Verifica el correo de tu cuenta en tu perfil antes de elegir asiento.',
+          capacity_exceeded: 'Ya no hay lugares disponibles para este evento.',
+          ticket_sales_closed: 'El organizador cerró la emisión de boletos.',
+          login_required: 'Inicia sesión con tu cuenta para elegir asiento.'
+        }
+        error.value = messages[code] || e.response?.data?.error?.detail || 'No se pudo reservar el asiento.'
+        if (code === 'seat_already_taken' || code === 'seat_not_found') {
           selectedSeatUuid.value = ''
           venueSeats.value = await getConferenceSeatMap(props.conferenceId as string, auth.state.token)
         }
@@ -367,7 +388,7 @@ export default {
       loading, ticket, claiming, ticketInput, guestName, error, claim, claimAsGuest, auth,
       seatMapConfig, venueSeats, selectedSeatUuid, seatMapLoaded, venueImage, reserveSelectedSeat,
       scanning, videoEl, toggleScanner, ticketUrl, eventName, eventSubtitle, eventDateLabel,
-      eventVenueLabel, eventModeLabel, ticketOwnerLabel, ticketStatusLabel, ticketStatusTone,
+      eventVenueLabel, seatLabel, seatUuid, eventModeLabel, ticketOwnerLabel, ticketStatusLabel, ticketStatusTone,
       isProtectedTicket, displayQrCode, presentation, hasLocalDeviceKey, startDeviceRecovery,
       devices, activeDeviceCount, revokeDevice
     }
@@ -418,6 +439,9 @@ export default {
 .t-detail-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .t-label { font-size: .65rem; text-transform: uppercase; letter-spacing: .12em; color: var(--t-text-muted); }
 .t-value { font-size: 1rem; font-weight: 700; color: var(--t-text-main); overflow-wrap: anywhere; }
+.t-seat { grid-column: 1 / -1; }
+.t-seat .t-value { font-size: 1.6rem; color: var(--t-accent); }
+.t-seat-uuid { font-size: .78rem; color: var(--t-text-main); overflow-wrap: anywhere; }
 .t-perforation { display: flex; justify-content: space-between; height: 14px; align-items: center; position: relative; z-index: 2; background: var(--t-bg); }
 .t-perf-line { flex-grow: 1; height: 0; border-top: 2px dashed rgba(255,255,255,.25); margin: 0 24px; }
 .t-stub { padding: clamp(22px, 4vw, 34px); background: radial-gradient(circle at top left, transparent 1.2em, var(--t-bg-light) 1.25em), radial-gradient(circle at top right, transparent 1.2em, var(--t-bg-light) 1.25em); background-size: 51% 100%; background-position: top left, top right; background-repeat: no-repeat; display: flex; justify-content: space-between; align-items: center; gap: 24px; position: relative; }

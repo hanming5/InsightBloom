@@ -17,8 +17,12 @@ import dev.rafex.insightbloom.users.domain.ports.TicketRepository;
 import dev.rafex.insightbloom.users.domain.ports.ReservationRepository;
 import dev.rafex.insightbloom.users.domain.ports.TimezoneRepository;
 import dev.rafex.insightbloom.users.domain.ports.UserRepository;
+import dev.rafex.insightbloom.users.domain.ports.VenueSeatRepository;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
@@ -52,6 +56,7 @@ public class TicketUseCase {
     private final UserRepository userRepository;
     private OrganizerTicketSignatureUseCase organizerTicketSignatures;
     private PlatformTicketSigner platformTicketSigner;
+    private VenueSeatRepository venueSeatRepository;
 
     public TicketUseCase(final ConferenceRepository conferenceRepository, final EventTypeRepository eventTypeRepository,
                          final TicketRepository ticketRepository, final ConferenceMembershipRepository membershipRepository,
@@ -90,6 +95,87 @@ public class TicketUseCase {
     }
 
     public void configurePlatformTicketSigner(final PlatformTicketSigner signer) { this.platformTicketSigner = signer; }
+
+    /** Habilita validar que el asiento pertenece al recinto del evento y mostrar su texto. */
+    public void configureVenueSeats(final VenueSeatRepository repository) { this.venueSeatRepository = repository; }
+
+    /**
+     * Asientos ocupados por un boleto activo o por una reserva heredada. Un asiento con boleto
+     * revocado o expirado vuelve a estar libre (DEC-0045).
+     */
+    public Set<String> occupiedSeatUuids(final String conferenceUuid) {
+        final Set<String> occupied = new HashSet<>();
+        for (final Ticket ticket : ticketRepository.findByConference(conferenceUuid)) {
+            if (ticket.getSeatUuid() != null && holdsSeat(ticket)) occupied.add(ticket.getSeatUuid());
+        }
+        if (reservationRepository != null) {
+            reservationRepository.findByConference(conferenceUuid).stream()
+                    .map(dev.rafex.insightbloom.users.domain.model.Reservation::getSeatUuid)
+                    .filter(java.util.Objects::nonNull)
+                    .forEach(occupied::add);
+        }
+        return occupied;
+    }
+
+    private static boolean holdsSeat(final Ticket ticket) {
+        return ticket.getStatus() != TicketStatus.REVOKED && ticket.getStatus() != TicketStatus.EXPIRED;
+    }
+
+    private void ensureSeatAvailable(final String conferenceUuid, final String seatUuid) {
+        if (venueSeatRepository != null) {
+            venueSeatRepository.findByUuid(seatUuid)
+                    .filter(seat -> conferenceUuid.equals(seat.getConferenceUuid()))
+                    .orElseThrow(() -> new IllegalArgumentException("seat_not_found"));
+        }
+        if (occupiedSeatUuids(conferenceUuid).contains(seatUuid)) throw new IllegalStateException("seat_already_taken");
+    }
+
+    /** Texto visible por asiento del recinto del evento. */
+    public Map<String, String> seatLabels(final String conferenceUuid) {
+        final Map<String, String> labels = new HashMap<>();
+        if (venueSeatRepository != null) {
+            venueSeatRepository.findByConference(conferenceUuid).forEach(seat -> labels.put(seat.getUuid(), seat.getLabel()));
+        }
+        return labels;
+    }
+
+    /** Agrega el texto visible del asiento a los boletos que tienen uno. */
+    public List<Ticket> withSeatLabels(final String conferenceUuid, final List<Ticket> tickets) {
+        if (venueSeatRepository == null || tickets.stream().noneMatch(t -> t.getSeatUuid() != null)) return tickets;
+        final Map<String, String> labels = seatLabels(conferenceUuid);
+        tickets.forEach(t -> { if (t.getSeatUuid() != null) t.setSeatLabel(labels.get(t.getSeatUuid())); });
+        return tickets;
+    }
+
+    private Ticket withSeatLabel(final Ticket ticket) {
+        if (ticket.getSeatUuid() == null || venueSeatRepository == null) return ticket;
+        venueSeatRepository.findByUuid(ticket.getSeatUuid()).ifPresent(seat -> ticket.setSeatLabel(seat.getLabel()));
+        return ticket;
+    }
+
+    /**
+     * Autoservicio en eventos con lugares asignados: el asistente elige un asiento y recibe un
+     * boleto protegido por dispositivo, igual que en la compra pública. Si ya tiene un boleto
+     * (activado o pendiente de activar con su correo) se devuelve ese, sin cambiar de asiento.
+     */
+    public Ticket requestSeat(final String conferenceUuid, final User buyer, final String seatUuid) {
+        if (seatUuid == null || seatUuid.isBlank()) throw new IllegalArgumentException("seat_required");
+        synchronized (ticketRequestLock) {
+            final Conference event = conference(conferenceUuid);
+            if (event.getStatus() != ConferenceStatus.ACTIVE) throw new IllegalStateException("conference_closed");
+            ensureConferenceActive(event);
+            if (!"SEATED".equals(event.getSeatingMode())) throw new IllegalStateException("seat_not_allowed");
+            if (!event.isTicketSalesEnabled()) throw new IllegalStateException("ticket_sales_closed");
+            if (!event.isFreeTicket()) throw new IllegalStateException("payment_required");
+            if (!buyer.isEmailVerified() || buyer.getEmail() == null || buyer.getEmail().isBlank()) {
+                throw new IllegalStateException("verified_email_required");
+            }
+            final var existing = myTicket(conferenceUuid, buyer.getUuid())
+                    .or(() -> pendingProtectedTicketForEmail(conferenceUuid, buyer.getEmail()));
+            if (existing.isPresent()) return withSeatLabel(existing.get());
+            return withSeatLabel(issueProtected(conferenceUuid, buyer.getUuid(), buyer.getEmail(), seatUuid, 1, "EMAIL_OTP"));
+        }
+    }
 
     public OrganizerTicketSignatureUseCase organizerTicketSignatures() {
         if (organizerTicketSignatures == null) throw new IllegalStateException("organizer_ticket_signing_not_configured");
@@ -188,20 +274,27 @@ public class TicketUseCase {
         if (!hasCapability(conference, capability)) throw new IllegalStateException("capability_not_available");
         if ("SEATED".equals(conference.getSeatingMode()) && seatUuid == null) throw new IllegalStateException("seat_required");
         if ("SEATED".equals(conference.getSeatingMode()) == false && seatUuid != null) throw new IllegalStateException("seat_not_allowed");
+        if (seatUuid != null) ensureSeatAvailable(conferenceUuid, seatUuid);
         final boolean counted = conference.getCapacity() != null;
         if (counted && !conferenceRepository.tryIncrementReservedCount(conferenceUuid)) throw new IllegalStateException("capacity_exceeded");
         final Ticket ticket = new Ticket(conferenceUuid, issuerUuid, blankToNull(recipientEmail), blankToNull(seatUuid), maxDevices, enrollmentMethod);
         ticket.markPendingSignature();
+        boolean inserted = false;
         try {
             ticketRepository.insert(ticket);
+            inserted = true;
             if (organizerTicketSignatures != null) organizerTicketSignatures.invalidateOfflinePackage(conferenceUuid);
             if ("PLATFORM".equals(conference.getTicketSigningMode())) signAndFinalizeWithPlatform(conference, ticket);
         } catch (RuntimeException e) {
-            ticketRepository.revoke(ticket.getUuid(), issuerUuid, Instant.now().toString());
+            if (inserted) ticketRepository.revoke(ticket.getUuid(), issuerUuid, Instant.now().toString());
             if (counted) conferenceRepository.decrementReservedCount(conferenceUuid);
+            // El índice único de asiento resuelve la carrera entre dos emisiones simultáneas.
+            if (!inserted && seatUuid != null && String.valueOf(e.getMessage()).contains("UNIQUE constraint failed")) {
+                throw new IllegalStateException("seat_already_taken");
+            }
             throw e;
         }
-        return withSignedQr(ticketRepository.findByUuid(ticket.getUuid()).orElse(ticket), conference);
+        return withSeatLabel(withSignedQr(ticketRepository.findByUuid(ticket.getUuid()).orElse(ticket), conference));
     }
 
     private void signAndFinalizeWithPlatform(final Conference conference, final Ticket ticket) {
@@ -435,7 +528,7 @@ public class TicketUseCase {
         final Conference conference = conference(conferenceUuid);
         expireIfNeeded(conference);
         return ticketRepository.findByConferenceAndUser(conferenceUuid, userUuid)
-                .map(ticket -> withSignedQr(ticket, conference));
+                .map(ticket -> withSeatLabel(withSignedQr(ticket, conference)));
     }
 
     public Optional<Ticket> pendingProtectedTicketForEmail(final String conferenceUuid, final String email) {
@@ -444,13 +537,14 @@ public class TicketUseCase {
                 .filter(t -> t.isDeviceProtected() && (t.getStatus() == TicketStatus.ISSUED
                         || t.getStatus() == TicketStatus.PENDING_SIGNATURE)
                         && t.getClaimedByUserUuid() == null && email.equalsIgnoreCase(t.getRecipientEmail()))
-                .findFirst();
+                .findFirst()
+                .map(this::withSeatLabel);
     }
 
     public List<Ticket> list(final String conferenceUuid) {
         final Conference conference = conference(conferenceUuid);
         expireIfNeeded(conference);
-        return ticketRepository.findByConference(conferenceUuid);
+        return withSeatLabels(conferenceUuid, ticketRepository.findByConference(conferenceUuid));
     }
 
     public Optional<Ticket> ticketByUuid(final String conferenceUuid, final String ticketUuid) {
@@ -477,7 +571,7 @@ public class TicketUseCase {
     public TicketManagementSummary listManagement(final String conferenceUuid) {
         final Conference conference = conference(conferenceUuid);
         expireIfNeeded(conference);
-        final List<Ticket> tickets = ticketRepository.findByConference(conferenceUuid);
+        final List<Ticket> tickets = withSeatLabels(conferenceUuid, ticketRepository.findByConference(conferenceUuid));
         final Map<String, UserSummary> claimedUsers = new LinkedHashMap<>();
         final Map<String, UserSummary> ticketActors = new LinkedHashMap<>();
         if (userRepository != null) {
@@ -539,7 +633,7 @@ public class TicketUseCase {
         if (ticket.getStatus().name().equals("ISSUED")) throw new IllegalStateException("ticket_not_claimed");
         if (!ticketRepository.checkIn(ticket.getUuid(), Instant.now().toString())) throw new IllegalStateException("already_checked_in");
         if (organizerTicketSignatures != null) organizerTicketSignatures.invalidateOfflinePackage(conferenceUuid);
-        return ticketRepository.findByUuid(ticket.getUuid()).orElseThrow(() -> new IllegalArgumentException("ticket_not_found"));
+        return withSeatLabel(ticketRepository.findByUuid(ticket.getUuid()).orElseThrow(() -> new IllegalArgumentException("ticket_not_found")));
     }
 
     public Ticket revoke(final String conferenceUuid, final String ticketUuid, final String revokedByUserUuid) {

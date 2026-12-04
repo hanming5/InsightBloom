@@ -18,10 +18,18 @@ public class GetConferenceSeatMapUseCase {
         this.reservationRepository = reservationRepository;
     }
 
+    private java.util.function.Function<String, Set<String>> occupiedSeats;
+
+    /** Fuente de ocupación con boletos activos y reservas (DEC-0045). */
+    public void configureOccupiedSeats(final java.util.function.Function<String, Set<String>> occupiedSeats) {
+        this.occupiedSeats = occupiedSeats;
+    }
+
     public record SeatView(String uuid, String label, double x, double y, boolean occupied) {}
 
     public List<SeatView> execute(final String conferenceUuid) {
-        final Set<String> occupiedSeatUuids = reservationRepository.findByConference(conferenceUuid).stream()
+        final Set<String> occupiedSeatUuids = occupiedSeats != null ? occupiedSeats.apply(conferenceUuid)
+                : reservationRepository.findByConference(conferenceUuid).stream()
                 .map(dev.rafex.insightbloom.users.domain.model.Reservation::getSeatUuid)
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());

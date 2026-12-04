@@ -106,6 +106,19 @@ export async function verifyOfflineTicketScan(bundle: OfflineTicketBundle, raw: 
   return { ticketUuid: presentation.ticketUuid, credentialUuid: presentation.credentialUuid, expiresAt: presentation.expiresAt, signature: presentation.signature }
 }
 
+/**
+ * Asiento (UUID y texto) incluido en el paquete firmado por el organizador. Solo se llama después
+ * de verificar el paquete y la presentación; devuelve undefined si el boleto no tiene asiento.
+ */
+export function offlineSeat(bundle: OfflineTicketBundle | null, ticketUuid: string): { uuid: string, label?: string } | undefined {
+  if (!bundle) return undefined
+  try {
+    const data = JSON.parse(bundle.payload) as { tickets?: Array<{ ticketUuid: string, seatUuid?: string | null, seatLabel?: string | null }> }
+    const ticket = data.tickets?.find(item => item.ticketUuid === ticketUuid)
+    return ticket?.seatUuid ? { uuid: ticket.seatUuid, label: ticket.seatLabel || undefined } : undefined
+  } catch { return undefined }
+}
+
 const OFFLINE_QUEUE_KEY = 'insightbloom-ticket-offline-queue-v1'
 export function readOfflineTicketQueue(): OfflineTicketScan[] {
   try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]') as OfflineTicketScan[] } catch { return [] }

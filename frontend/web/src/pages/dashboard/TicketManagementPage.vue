@@ -8,7 +8,11 @@
     p Configura cuántos dispositivos puede usar el asistente. El acceso queda ligado a claves criptográficas, no a una huella del navegador.
     .issue-row
       input(v-model="recipientEmail" type="email" aria-label="Correo del destinatario" placeholder="Correo (opcional)")
-      input(v-model="seatUuid" type="text" aria-label="UUID del asiento" placeholder="UUID de asiento (opcional)")
+      template(v-if="seatingMode === 'SEATED'")
+        label(for="ticket-seat") Asiento
+        select#ticket-seat(v-model="seatUuid" aria-label="Asiento del boleto")
+          option(value="" disabled) {{ freeSeats.length ? 'Elige un asiento libre' : 'No hay asientos libres' }}
+          option(v-for="seat in freeSeats" :key="seat.uuid" :value="seat.uuid") {{ seat.label }} · {{ seat.uuid }}
       label(for="ticket-max-devices") Dispositivos
       select#ticket-max-devices(v-model.number="maxDevices" aria-label="Máximo de dispositivos por boleto")
         option(:value="1") 1 (recomendado)
@@ -61,6 +65,7 @@
           strong(v-if="ticket.status === 'PENDING_SIGNATURE'") En espera de la firma del organizador
           strong(v-else-if="!ticket.deviceMaxDevices") {{ ticket.ticketCode }}
           strong(v-else) Boleto protegido · {{ ticket.deviceMaxDevices }} dispositivo(s)
+          span.seat-label(v-if="ticket.seatUuid") Asiento {{ ticket.seatLabel || 'sin nombre' }} · #[code {{ ticket.seatUuid }}]
           StatusBadge(v-if="!ticket.operational" :status="ticket.status" :label="formatTicketStatusLabel(ticket.status)")
           StatusBadge(v-if="ticket.operational" status="ACTIVE" label="Operativo · no revocable")
           span.claimant(v-if="!ticket.operational && ticket.claimedByUserUuid")
@@ -112,8 +117,8 @@ import StatusBadge from '@/components/ui/StatusBadge.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import EmailComposeEditor from '@/components/EmailComposeEditor.vue'
 import AiEmailAssistant from '@/components/AiEmailAssistant.vue'
-import { issueTicket, issueTicketBatch, listTickets, getConference, revokeTicket, resendTicket, resendAllTickets, sendAttendeeEmail, createTicketEnrollmentLink } from '@/services/api/usersApi'
-import type { Ticket, TicketManagementSummary, TicketStatus } from '@/services/api/types'
+import { issueTicket, issueTicketBatch, listTickets, getConference, getConferenceSeatMap, revokeTicket, resendTicket, resendAllTickets, sendAttendeeEmail, createTicketEnrollmentLink } from '@/services/api/usersApi'
+import type { Ticket, TicketManagementSummary, TicketStatus, VenueSeat } from '@/services/api/types'
 import { useAuthStore } from '@/features/auth/authStore'
 import { formatTicketStatusLabel } from '@/utils/status'
 
@@ -153,6 +158,10 @@ export default {
     const emailFeedback = ref('')
     const emailFeedbackError = ref(false)
     const canIssueBatch = computed(() => seatingMode.value !== 'SEATED')
+    const seats = ref<VenueSeat[]>([])
+    const seatCollator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' })
+    const freeSeats = computed(() => seats.value.filter(seat => !seat.occupied)
+      .sort((a, b) => seatCollator.compare(a.label, b.label)))
 
     async function load() {
       if (!props.conferenceId || !auth.state.token) return
@@ -167,6 +176,10 @@ export default {
         privateTickets.value = conf.visibility === 'LISTED_PRIVATE_TICKETS'
         summary.value = list
         tickets.value = list.tickets
+        seats.value = seatingMode.value === 'SEATED'
+          ? await getConferenceSeatMap(props.conferenceId, auth.state.token).catch(() => [])
+          : []
+        if (seatUuid.value && !freeSeats.value.some(seat => seat.uuid === seatUuid.value)) seatUuid.value = ''
       } finally { loading.value = false }
     }
 
@@ -186,11 +199,14 @@ export default {
         const messages: Record<string, string> = {
           capacity_exceeded: 'Se alcanzó el límite de boletos del evento. Aumenta el aforo o libera una plaza disponible.',
           capability_not_available: 'Este evento no tiene habilitada la emisión de boletos.',
-          seat_required: 'Debes seleccionar un asiento para este evento.',
-          seat_not_allowed: 'Este evento no utiliza asientos; elimina el UUID de asiento.',
+          seat_required: 'Elige el asiento de este boleto.',
+          seat_not_allowed: 'Este evento no utiliza asientos.',
+          seat_already_taken: 'Ese asiento ya tiene un boleto. Actualicé la lista; elige otro.',
+          seat_not_found: 'Ese asiento ya no existe en el mapa del evento. Elige otro.',
           conference_expired: 'El evento ya terminó y no admite nuevos boletos.'
         }
         feedback.value = messages[apiError.code] || apiError.detail || 'No se pudo emitir el boleto.'
+        if (apiError.code === 'seat_already_taken' || apiError.code === 'seat_not_found') await load()
       } finally { issuing.value = false }
     }
 
@@ -211,7 +227,7 @@ export default {
         const messages: Record<string, string> = {
           capacity_exceeded: 'Esa cantidad excede el aforo restante del evento. No se emitió ningún boleto.',
           capability_not_available: 'Este evento no tiene habilitada la emisión de boletos.',
-          seat_required: 'Este evento usa asientos; emite los boletos de a uno con su UUID de asiento.',
+          seat_required: 'Este evento usa asientos; emite los boletos de uno en uno eligiendo el asiento.',
           conference_expired: 'El evento ya terminó y no admite nuevos boletos.',
           quantity_invalid: 'La cantidad debe ser un número entre 2 y 200.'
         }
@@ -397,7 +413,7 @@ export default {
     ])
 
     onMounted(load)
-    return { tickets, summary, privateTickets, conferenceFriendlyId, statusMetrics, ticketGroups, recipientEmail, seatUuid, maxDevices, enrollmentMethod, selectedTicket, issuing, loading, feedback, feedbackError, issue, copy, copyUrl, showQr, share, shareActivation, revoke, ticketUrl, formatAuditDate, formatTicketStatusLabel, claimantLabel, actorLabel, actorUuid, breadcrumbItems,
+    return { tickets, summary, privateTickets, conferenceFriendlyId, statusMetrics, ticketGroups, recipientEmail, seatUuid, seatingMode, freeSeats, maxDevices, enrollmentMethod, selectedTicket, issuing, loading, feedback, feedbackError, issue, copy, copyUrl, showQr, share, shareActivation, revoke, ticketUrl, formatAuditDate, formatTicketStatusLabel, claimantLabel, actorLabel, actorUuid, breadcrumbItems,
       batchQuantity, issuingBatch, canIssueBatch, issueBatch, resendingUuid, resendingAll, resendOne, resendAll,
       composeSubject, composeMessage, composeFormat, showAiAssistant,
       composeTarget, sendingEmail, emailFeedback, emailFeedbackError, sendEmail, writeToAttendee, clearComposeTarget }
@@ -439,6 +455,7 @@ input { flex: 1; min-width: 240px; padding: 10px; border: 1px solid var(--color-
 .ticket-group { margin-top: 18px; }
 .ticket-group h4 { margin: 0 0 8px; color: var(--color-primary-dark); }
 .claimant { color: var(--color-success) !important; overflow-wrap: anywhere; }
+.seat-label { font-weight: 600; }
 .audit-line { color: var(--color-danger-dark) !important; overflow-wrap: anywhere; }
 .audit-actor { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .feedback { margin: 12px 0 0; color: var(--color-success); }

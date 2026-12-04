@@ -17,6 +17,8 @@ tasks/
 │   └── TASKS.md
 ├── organizer-ticket-signing/ ← sello del organizador y paquetes de check-in offline
 │   └── TASKS.md
+├── event-registration-launch/ ← crear evento, emitir boletos con asiento y check-in
+│   └── TASKS.md
 └── <iniciativa>/
     └── TASKS.md         ← plan de tareas
 ```
