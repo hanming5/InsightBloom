@@ -129,5 +129,5 @@ export default {
 <style scoped>
 .enrollment-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--color-bg,#f4f5f8)}
 .enrollment-card{width:min(100%,520px);display:grid;gap:14px;padding:clamp(22px,5vw,36px);border-radius:20px;background:var(--color-surface,#fff);box-shadow:0 16px 48px #1112}
-label{font-weight:650}input{min-height:44px;padding:10px 12px;border:1px solid var(--color-border,#ccd0da);border-radius:8px;font:inherit}.help{color:var(--color-text-muted,#656b78)}.presentation-qr{justify-self:center;background:white;padding:8px}.seat{margin:0;font-size:1.05rem}.seat-uuid{font-size:.8rem;word-break:break-all;color:var(--color-text-muted,#656b78)}
+label{font-weight:650}input{min-height:44px;padding:10px 12px;border:1px solid var(--color-border,#ccd0da);border-radius:8px;font:inherit}.help{color:var(--color-text-muted,#656b78)}.presentation-qr{justify-self:center;background:white;padding:8px}.seat{margin:0;font-size:1.05rem}.seat-uuid{font-size:.8rem;word-break:break-all;color:var(--color-text-muted)}
 </style>
