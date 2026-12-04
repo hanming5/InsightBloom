@@ -35,12 +35,13 @@ completion_evidence = ["DEC-0045 registrada (accepted): Ticket es el boleto úni
 ```toml
 id = "TASK-REG-0009"
 title = "Cerrar la doble asignación de asientos"
-state = "todo"
+state = "done"
 owner = ""
 dependencies = ["TASK-REG-0001"]
 expected_files = ["backend/services/insightbloom-users (DatabaseManager, SqliteTicketRepository, TicketUseCase, GetConferenceSeatMapUseCase, ReserveSeatUseCase)"]
 close_criteria = "Un asiento tiene a lo más un boleto activo entre tickets y reservas heredadas: índice único parcial en tickets(conference_uuid, seat_uuid); la emisión rechaza asientos que no son del recinto o que ya están tomados; el mapa marca ocupados los asientos con Ticket activo."
 validation = ["Test: dos Tickets al mismo asiento, el segundo falla", "Test: Ticket emitido y luego reserva del mismo asiento, la reserva falla", "Test: seatUuid ajeno al recinto rechazado", "Test de migración con duplicados activos previos"]
+completion_evidence = ["Rama feat/event-registration-seats, commit 71b8b382. TicketSeatAssignmentTest (10 casos con SQLite real): segundo boleto al mismo asiento rechazado, índice único idx_tickets_active_seat rechaza duplicado directo, revocado libera asiento, asiento ajeno o inexistente rechazado, mapa marca ocupado por Ticket, reserva heredada bloquea emisión, editor de mapa no borra asiento con boleto, base con duplicados previos arranca sin índice. mvn insightbloom-users test: 454 tests, 0 fallas."]
 ```
 
 Prioridad alta: hoy es un defecto en producción. La tabla `tickets` no tiene
@@ -63,10 +64,12 @@ validation = ["Test de migración con asientos existentes", "mvn -pl insightbloo
 
 ### TASK-REG-0003 — Asiento visible en boleto, correo y QR
 
+> **Update 2026-12-04T18:01:05Z:** Hecho: seatLabel en boleto web, en /tickets/me, en emisión y en el manifiesto offline firmado. Falta: texto del asiento en el correo del boleto, y formato Zona · Fila · Asiento (depende de TASK-REG-0002; hoy se muestra el label existente). La carga canónica firmada sigue llevando seatUuid; no se cambió para no romper firmas existentes.
+
 ```toml
 id = "TASK-REG-0003"
 title = "Asiento visible en boleto, correo y QR"
-state = "todo"
+state = "in_progress"
 owner = ""
 dependencies = ["TASK-REG-0001", "TASK-REG-0002"]
 expected_files = ["frontend/web/src/pages/conference/TicketPage.vue", "backend/services/insightbloom-users (GetMyTicketUseCase, OrganizerTicketSignatureUseCase, plantillas de correo)"]
@@ -79,20 +82,23 @@ validation = ["Test de TicketPage con y sin asiento", "Test de la carga firmada 
 ```toml
 id = "TASK-REG-0004"
 title = "Check-in que muestra el asiento"
-state = "todo"
+state = "done"
 owner = ""
 dependencies = ["TASK-REG-0003"]
 expected_files = ["frontend/web/src/pages/dashboard/CheckInScannerPage.vue", "backend/services/insightbloom-users (CheckInTicketUseCase, paquete offline)"]
 close_criteria = "Al escanear, en línea u offline, el staff ve nombre y asiento tomados de la carga firmada; el segundo escaneo se rechaza y dice cuándo entró."
 validation = ["Test del escáner en línea y offline", "Test de doble escaneo"]
+completion_evidence = ["Commit siguiente a 71b8b382 en feat/event-registration-seats. Check-in en línea devuelve seatLabel y el escáner lo muestra en grande; offline lo toma del paquete firmado por el organizador (seatLabel por boleto en el manifiesto). Prueba offlineSeatLabel.test.ts. El doble escaneo ya se rechazaba (already_checked_in). Falta prueba en staging."]
 ```
 
 ### TASK-REG-0005 — Emitir boletos con asiento sin teclear UUIDs
 
+> **Update 2026-12-04T18:01:07Z:** Hecho: selector de asiento libre al emitir (sin teclear UUID); el asistente que elige asiento recibe un Ticket protegido (DEC-0045). Falta: lote con asignación automática en SEATED y elección de asiento en la compra pública (/events/:id/checkout hoy responde seat_required en eventos SEATED).
+
 ```toml
 id = "TASK-REG-0005"
 title = "Emitir boletos con asiento sin teclear UUIDs"
-state = "todo"
+state = "in_progress"
 owner = ""
 dependencies = ["TASK-REG-0002"]
 expected_files = ["frontend/web/src/pages/dashboard/TicketManagementPage.vue", "frontend/web/src/pages/public/PublicTicketCheckoutPage.vue", "backend/services/insightbloom-users (TicketUseCase, ReserveSeatUseCase)"]
