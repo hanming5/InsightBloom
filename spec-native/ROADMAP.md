@@ -4,6 +4,10 @@ Direccion del proyecto en el tiempo. Actualizado post-PoC, fase producto.
 
 ## Ahora (activo)
 
+- **Prioridad de lanzamiento:** registro de eventos fácil de punta a punta —
+  crear evento con ayuda de IA, definir el espacio, emitir boletos con asiento
+  visible y firmado, y check-in que muestra el asiento. Ver
+  `specs/event-registration-launch/SPEC.md` (draft).
 - Documentar el sistema con SpecNative v0.7 (`spec-native/` completo).
 - Estabilizar el pipeline CI y el handoff de imágenes a GHCR; el CD de K3s se
   gestiona desde `InsightBloom-gitops` mediante FluxCD.

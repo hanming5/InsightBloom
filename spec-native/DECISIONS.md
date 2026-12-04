@@ -1752,3 +1752,4 @@ Registrar una decision cuando cambie:
 | --- | --- | --- | --- |
 | [DEC-0043](./decisions/DEC-0043-firma-de-boletos-y-paquetes-offline-bajo-control.md) | accepted | Firma de boletos y paquetes offline bajo control del organizador | tickets, offline, cryptography, security |
 | [DEC-0044](./decisions/DEC-0044-herencia-personal-de-ia-con-delegaci-n-por-event.md) | accepted | Herencia personal de IA con delegación por evento | - |
+| [DEC-0045](./decisions/DEC-0045-ticket-es-el-boleto-nico-del-asistente-reservati.md) | accepted | Ticket es el boleto único del asistente; Reservation queda como legado | tickets, seating, registration |

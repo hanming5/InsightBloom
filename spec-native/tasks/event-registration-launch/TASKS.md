@@ -1,0 +1,140 @@
++++
+artifact_type = "task_file"
+initiative = "event-registration-launch"
+spec_id = "SPEC-EVENT-REG-0001"
+owner = "product owner"
+state = "todo"
++++
+
+# Tareas — Registro de eventos
+
+**Spec:** [`spec-native/specs/event-registration-launch/SPEC.md`](../../specs/event-registration-launch/SPEC.md)
+
+Orden sugerido: primero que el asiento llegue al boleto y a la puerta (lo que
+el asistente y el staff ven), después facilidad de captura e IA, y al final el
+E2E que protege todo el recorrido.
+
+## Tareas
+
+### TASK-REG-0001 — Decidir el boleto único del asistente
+
+```toml
+id = "TASK-REG-0001"
+title = "Decidir el boleto único del asistente"
+state = "done"
+owner = ""
+dependencies = []
+expected_files = ["spec-native/DECISIONS.md", "spec-native/decisions/"]
+close_criteria = "Decisión aceptada sobre Reservation vs Ticket: qué ve el asistente, qué escanea el staff y dónde vive el asiento."
+validation = ["Decisión registrada con log_decision"]
+completion_evidence = ["DEC-0045 registrada (accepted): Ticket es el boleto único; Reservation solo lectura. Basada en revisión de ConferenceHandler, TicketUseCase, ReserveSeatUseCase, GetConferenceSeatMapUseCase, DatabaseManager, TicketPage.vue y CheckInScannerPage.vue. Abre TASK-REG-0009 por doble asignación de asientos."]
+```
+
+### TASK-REG-0009 — Cerrar la doble asignación de asientos
+
+```toml
+id = "TASK-REG-0009"
+title = "Cerrar la doble asignación de asientos"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0001"]
+expected_files = ["backend/services/insightbloom-users (DatabaseManager, SqliteTicketRepository, TicketUseCase, GetConferenceSeatMapUseCase, ReserveSeatUseCase)"]
+close_criteria = "Un asiento tiene a lo más un boleto activo entre tickets y reservas heredadas: índice único parcial en tickets(conference_uuid, seat_uuid); la emisión rechaza asientos que no son del recinto o que ya están tomados; el mapa marca ocupados los asientos con Ticket activo."
+validation = ["Test: dos Tickets al mismo asiento, el segundo falla", "Test: Ticket emitido y luego reserva del mismo asiento, la reserva falla", "Test: seatUuid ajeno al recinto rechazado", "Test de migración con duplicados activos previos"]
+```
+
+Prioridad alta: hoy es un defecto en producción. La tabla `tickets` no tiene
+unicidad por asiento, `TicketUseCase.issue` no valida que el asiento exista y
+`GetConferenceSeatMapUseCase` solo cuenta reservas, así que un asiento emitido
+como Ticket aparece libre.
+
+### TASK-REG-0002 — Zona, fila y número en el asiento
+
+```toml
+id = "TASK-REG-0002"
+title = "Zona, fila y número en el asiento"
+state = "todo"
+owner = ""
+dependencies = []
+expected_files = ["backend/services/insightbloom-users (VenueSeat, SqliteVenueSeatRepository, DatabaseManager)", "frontend/web/src/components/VenueMapCanvasEditor.vue"]
+close_criteria = "VenueSeat tiene zone, row y number opcionales y un texto visible derivado; los asientos existentes migran conservando su label."
+validation = ["Test de migración con asientos existentes", "mvn -pl insightbloom-users test"]
+```
+
+### TASK-REG-0003 — Asiento visible en boleto, correo y QR
+
+```toml
+id = "TASK-REG-0003"
+title = "Asiento visible en boleto, correo y QR"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0001", "TASK-REG-0002"]
+expected_files = ["frontend/web/src/pages/conference/TicketPage.vue", "backend/services/insightbloom-users (GetMyTicketUseCase, OrganizerTicketSignatureUseCase, plantillas de correo)"]
+close_criteria = "El boleto muestra 'Zona · Fila · Asiento' cuando el evento es SEATED; la carga firmada incluye el texto del asiento; nunca se muestra un UUID."
+validation = ["Test de TicketPage con y sin asiento", "Test de la carga firmada con asiento"]
+```
+
+### TASK-REG-0004 — Check-in que muestra el asiento
+
+```toml
+id = "TASK-REG-0004"
+title = "Check-in que muestra el asiento"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0003"]
+expected_files = ["frontend/web/src/pages/dashboard/CheckInScannerPage.vue", "backend/services/insightbloom-users (CheckInTicketUseCase, paquete offline)"]
+close_criteria = "Al escanear, en línea u offline, el staff ve nombre y asiento tomados de la carga firmada; el segundo escaneo se rechaza y dice cuándo entró."
+validation = ["Test del escáner en línea y offline", "Test de doble escaneo"]
+```
+
+### TASK-REG-0005 — Emitir boletos con asiento sin teclear UUIDs
+
+```toml
+id = "TASK-REG-0005"
+title = "Emitir boletos con asiento sin teclear UUIDs"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0002"]
+expected_files = ["frontend/web/src/pages/dashboard/TicketManagementPage.vue", "frontend/web/src/pages/public/PublicTicketCheckoutPage.vue", "backend/services/insightbloom-users (TicketUseCase, ReserveSeatUseCase)"]
+close_criteria = "El organizador elige el asiento en el mapa; el lote en SEATED asigna asientos libres por zona u orden; la inscripción pública permite elegir asiento; R1 se cumple bajo concurrencia."
+validation = ["Test de dominio: SEATED sin asiento rechazado", "Test de concurrencia: dos boletos al mismo asiento, uno falla"]
+```
+
+### TASK-REG-0006 — Crear evento en pasos cortos con borrador por IA
+
+```toml
+id = "TASK-REG-0006"
+title = "Crear evento en pasos cortos con borrador por IA"
+state = "todo"
+owner = ""
+dependencies = []
+expected_files = ["frontend/web/src/pages/dashboard/NewConferencePage.vue", "backend/services/insightbloom-users (nuevo caso de uso de borrador vía LlmPort)"]
+close_criteria = "El organizador escribe una frase ('Taller de IA, 15 de marzo 10:00, 80 personas, Auditorio Norte, gratis') y recibe un borrador en 3 pasos (qué, cuándo y dónde, boletos y espacio) que revisa antes de crear. Sin IA configurada, el asistente funciona igual con campos vacíos."
+validation = ["Test del caso de uso con LLM simulado y salida inválida", "Test del asistente sin IA"]
+```
+
+### TASK-REG-0007 — Mapa del recinto con IA, editable y reutilizable
+
+```toml
+id = "TASK-REG-0007"
+title = "Mapa del recinto con IA, editable y reutilizable"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0002"]
+expected_files = ["backend/services/insightbloom-users (GenerateSeatLayoutUseCase, CloneVenueMapUseCase)", "frontend/web/src/pages/dashboard/VenueMapEditorPage.vue"]
+close_criteria = "Desde una descripción (y una foto del plano si el proveedor lo permite) la IA propone zonas, filas y asientos; el organizador los ajusta en el editor y puede reutilizar el recinto en otro evento."
+validation = ["Test con LLM simulado: salida inválida o excesiva rechazada", "Test de clonación de recinto"]
+```
+
+### TASK-REG-0008 — Recorrido E2E de registro con Selenium
+
+```toml
+id = "TASK-REG-0008"
+title = "Recorrido E2E de registro con Selenium"
+state = "todo"
+owner = ""
+dependencies = ["TASK-REG-0003", "TASK-REG-0004", "TASK-REG-0005", "TASK-REG-0006"]
+expected_files = ["../InsightBloom-e2e/source/backend/java/insightbloom-e2e/src/test/java/dev/rafex/insightbloom/e2e/RegistrationIT.java"]
+close_criteria = "En staging, escritorio y móvil: crear evento, definir mapa, emitir boleto con asiento, el asistente ve su asiento, el check-in muestra el asiento, el doble escaneo se rechaza, otro organizador no puede emitir ni hacer check-in en el evento ajeno y un asistente no ve el boleto de otro. Los datos se crean con prefijo por corrida y se limpian al final."
+validation = ["just env staging 'make e2e' en verde", "Evidencias en .artifacts revisadas sin datos sensibles"]
+```
