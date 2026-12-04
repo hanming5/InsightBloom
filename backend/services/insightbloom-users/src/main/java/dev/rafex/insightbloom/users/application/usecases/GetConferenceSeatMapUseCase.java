@@ -25,7 +25,8 @@ public class GetConferenceSeatMapUseCase {
         this.occupiedSeats = occupiedSeats;
     }
 
-    public record SeatView(String uuid, String label, double x, double y, boolean occupied) {}
+    public record SeatView(String uuid, String label, String zone, String row, String number,
+                           double x, double y, boolean occupied) {}
 
     public List<SeatView> execute(final String conferenceUuid) {
         final Set<String> occupiedSeatUuids = occupiedSeats != null ? occupiedSeats.apply(conferenceUuid)
@@ -34,7 +35,8 @@ public class GetConferenceSeatMapUseCase {
                 .filter(java.util.Objects::nonNull)
                 .collect(Collectors.toSet());
         return venueSeatRepository.findByConference(conferenceUuid).stream()
-                .map(s -> new SeatView(s.getUuid(), s.getLabel(), s.getX(), s.getY(),
+                .map(s -> new SeatView(s.getUuid(), s.getLabel(), s.getZone(), s.getRow(), s.getNumber(),
+                        s.getX(), s.getY(),
                         occupiedSeatUuids.contains(s.getUuid())))
                 .toList();
     }

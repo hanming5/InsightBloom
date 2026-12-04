@@ -324,6 +324,9 @@ export interface TicketManagementSummary {
 export interface VenueSeat {
   uuid: string
   label: string
+  zone?: string | null
+  row?: string | null
+  number?: string | null
   x: number
   y: number
   occupied: boolean

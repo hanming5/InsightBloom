@@ -46,6 +46,24 @@ class GenerateSeatLayoutUseCaseTest {
     }
 
     @Test
+    void execute_structuredSeats_deriveVisibleLabel() {
+        final LlmPort llm = Mockito.mock(LlmPort.class);
+        Mockito.when(llm.isEnabled()).thenReturn(true);
+        Mockito.when(llm.complete(Mockito.anyString(), Mockito.anyString())).thenReturn(
+                "{\"seats\": [{\"zone\": \"VIP\", \"row\": \"C\", \"number\": 12, \"x\": 0.1, \"y\": 0.2}, "
+                        + "{\"row\": \"D\", \"number\": \"3\", \"x\": 0.3, \"y\": 0.2}]}");
+        final var useCase = new GenerateSeatLayoutUseCase(llm, JacksonJsonCodec.defaultCodec());
+
+        final var seats = useCase.execute("zona VIP fila C");
+
+        assertEquals("Zona VIP · Fila C · Asiento 12", seats.get(0).label());
+        assertEquals("VIP", seats.get(0).zone());
+        assertEquals("12", seats.get(0).number());
+        assertEquals("Fila D · Asiento 3", seats.get(1).label());
+        assertNull(seats.get(1).zone());
+    }
+
+    @Test
     void execute_textAroundJson_extractsObject() {
         final LlmPort llm = Mockito.mock(LlmPort.class);
         Mockito.when(llm.isEnabled()).thenReturn(true);

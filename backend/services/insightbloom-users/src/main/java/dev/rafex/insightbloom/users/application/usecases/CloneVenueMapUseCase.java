@@ -23,7 +23,8 @@ public class CloneVenueMapUseCase {
         final var source = conferences.findByUuid(sourceUuid).filter(c -> c.getCreatedByUserUuid().equals(userUuid));
         if (target.isEmpty() || source.isEmpty()) return Optional.empty();
         final var sourceSeats = seats.findByConference(sourceUuid).stream()
-                .map(s -> new DefineVenueSeatsUseCase.SeatInput(null, s.getLabel(), s.getX(), s.getY())).toList();
+                .map(s -> new DefineVenueSeatsUseCase.SeatInput(null, s.getLabel(), s.getZone(),
+                        s.getRow(), s.getNumber(), s.getX(), s.getY())).toList();
         final var copied = defineSeats.execute(targetUuid, userUuid, sourceSeats);
         if (copied.isEmpty()) return Optional.empty();
         final VenueMapConfig sourceConfig = configs.findByConference(sourceUuid)

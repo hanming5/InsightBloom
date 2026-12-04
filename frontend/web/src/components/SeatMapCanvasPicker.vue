@@ -37,7 +37,7 @@
       polyline(v-if="drawingPolygon && draftPoints.length" :points="polygonPoints(draftPoints)" class="draft-polygon")
       g(v-for="seat in draftSeats" :key="seat.uuid || seat.localId || seat.label" :transform="`translate(${seat.x * 1000} ${seat.y * 600}) rotate(${seatRotations[seatKey(seat)] || 0})`" :class="['seat-node', { occupied: seat.occupied, selected: seat.uuid === modelValue || seatKey(seat) === selectedSeatKey, draggable: editorMode }]" :tabindex="seat.occupied && !editorMode ? -1 : 0" role="button" :aria-label="`${seat.label}${seat.occupied ? ', ocupado' : ''}`" @click.stop="selectSeat(seat)" @keydown.enter.prevent="selectSeat(seat)" @keydown.space.prevent="selectSeat(seat)" @pointerdown.stop="startSeatDrag($event, seat)")
         circle(r="15")
-        text(y="4") {{ seat.label }}
+        text(y="4") {{ shortSeatLabel(seat) }}
     p.visually-hidden(v-if="!editorMode" aria-live="polite") {{ liveMessage }}
   p.field-hint(v-if="!editorMode") Toca o selecciona con teclado un asiento disponible. Los asientos ocupados aparecen deshabilitados.
 </template>
@@ -48,6 +48,7 @@ import { SeatMapCanvas } from '@alisaitteke/seatmap-canvas'
 import '@alisaitteke/seatmap-canvas/dist/seatmap.canvas.css'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import type { VenueSeat } from '@/services/api/types'
+import { composeSeatLabel, shortSeatLabel } from '@/utils/seatLabel'
 
 interface EditableSeat extends VenueSeat { localId?: string }
 interface SectionShape { id: string, title: string, aisle?: boolean, points: Array<{ x: number, y: number }>, x: number, y: number, rotation: number }
@@ -106,7 +107,7 @@ export default {
     }
 
     function persist() {
-      emit('seats-change', draftSeats.value.map(({ uuid, label, x, y }) => ({ uuid: uuid || null, label, x, y })))
+      emit('seats-change', draftSeats.value.map(({ uuid, label, zone, row, number, x, y }) => ({ uuid: uuid || null, label, zone: zone || null, row: row || null, number: number || null, x, y })))
       emit('layout-change', JSON.stringify({ version: 1, sections: sections.value, seatRotations: seatRotations.value }))
       renderLibrary()
     }
@@ -118,7 +119,8 @@ export default {
       const cols = Math.max(1, Math.min(60, seatCount.value || 1))
       if (designMode.value === 'rows' || template.value === 'rectangular') {
         for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-          out.push({ uuid: null as any, label: `${alphabetLabel(row + 1)}${col + 1}`, x: .18 + col * (.64 / Math.max(cols - 1, 1)), y: .24 + row * (.67 / Math.max(rows - 1, 1)), occupied: false, localId: `new-${++localSequence}` })
+          const rowName = alphabetLabel(row + 1), seatNumber = String(col + 1)
+          out.push({ uuid: null as any, label: composeSeatLabel({ row: rowName, number: seatNumber }), row: rowName, number: seatNumber, x: .18 + col * (.64 / Math.max(cols - 1, 1)), y: .24 + row * (.67 / Math.max(rows - 1, 1)), occupied: false, localId: `new-${++localSequence}` })
         }
       } else {
         const count = Math.max(12, Math.min(500, rows * cols))
@@ -134,7 +136,7 @@ export default {
             else if (third === 1) { x = .18 + .64 * offset; y = .82 }
             else { x = .82; y = .82 - .62 * offset }
           }
-          out.push({ uuid: null as any, label: `${template.value === 'semicircular' ? 'S' : 'H'}${index + 1}`, x, y, occupied: false, localId: `new-${++localSequence}` })
+          out.push({ uuid: null as any, label: composeSeatLabel({ number: index + 1 }), number: String(index + 1), x, y, occupied: false, localId: `new-${++localSequence}` })
         }
       }
       draftSeats.value = out
@@ -153,7 +155,7 @@ export default {
       const x = Math.round(p.x * 1000), y = Math.round(p.y * 600)
       if (drawingPolygon.value) draftPoints.value.push({ x, y })
       else if (designMode.value === 'free') {
-        draftSeats.value.push({ uuid: null as any, label: `A${draftSeats.value.length + 1}`, x: p.x, y: p.y, occupied: false, localId: `new-${++localSequence}` })
+        draftSeats.value.push({ uuid: null as any, label: composeSeatLabel({ number: draftSeats.value.length + 1 }), number: String(draftSeats.value.length + 1), x: p.x, y: p.y, occupied: false, localId: `new-${++localSequence}` })
         persist()
       }
     }
@@ -239,7 +241,7 @@ export default {
     watch(() => props.modelValue, renderLibrary)
     onMounted(() => { if (props.editorMode && !draftSeats.value.length) generateTemplate(); else renderLibrary() })
     onBeforeUnmount(() => { seatMap = null; libraryRoot.value?.replaceChildren() })
-    return { libraryRoot, svgRoot, designMode, template, rowCount, seatCount, draftSeats, sections, draftPoints, drawingPolygon, liveMessage, libraryReady,
+    return { shortSeatLabel, libraryRoot, svgRoot, designMode, template, rowCount, seatCount, draftSeats, sections, draftPoints, drawingPolygon, liveMessage, libraryReady,
       seatRotations, selectedSeatKey, selectedSectionId, selectedSection,
       generateTemplate, pointFromEvent, onCanvasClick, startPolygon, finishPolygon, cancelPolygon, addAisle, selectSeat,
       startSeatDrag, moveSeat, finishSeatDrag, polygonPoints, sectionTransform, seatKey, selectSection, rotateSelectedSeat, rotateSelectedSection }

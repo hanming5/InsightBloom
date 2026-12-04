@@ -33,7 +33,13 @@ public class DefineVenueSeatsUseCase {
         this.occupiedSeats = occupiedSeats;
     }
 
-    public record SeatInput(String uuid, String label, double x, double y) {}
+    /** Zona, fila y número son opcionales; si alguno viene, el texto visible se deriva de ellos. */
+    public record SeatInput(String uuid, String label, String zone, String row, String number,
+                            double x, double y) {
+        public SeatInput(final String uuid, final String label, final double x, final double y) {
+            this(uuid, label, null, null, null, x, y);
+        }
+    }
 
     public Optional<List<VenueSeat>> execute(final String conferenceUuid, final String requestingUserUuid,
                                               final List<SeatInput> seats) {
@@ -55,7 +61,8 @@ public class DefineVenueSeatsUseCase {
                     venueSeatRepository.deleteByConference(conferenceUuid);
                     final List<VenueSeat> result = seats.stream().map(s -> {
                         final String uuid = s.uuid() != null ? s.uuid() : UUID.randomUUID().toString();
-                        final VenueSeat seat = new VenueSeat(uuid, conferenceUuid, s.label(), s.x(), s.y(), Instant.now());
+                        final VenueSeat seat = new VenueSeat(uuid, conferenceUuid, s.label(), s.zone(), s.row(), s.number(),
+                                s.x(), s.y(), Instant.now());
                         venueSeatRepository.save(seat);
                         return seat;
                     }).toList();

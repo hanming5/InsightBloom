@@ -55,8 +55,14 @@
       SeatMapPicker(:image-url="imageBase64" :seats="seats" editable @add-seat="addSeat")
 
     .seat-list(v-if="seats.length")
-      .seat-row(v-for="seat in seats" :key="seat.uuid || seat.label")
-        input.seat-label(v-model="seat.label" type="text" placeholder="Etiqueta, ej. A1")
+      p.field-hint Zona, fila y número son opcionales: si los llenas, el boleto muestra "Zona · Fila · Asiento". Si no, se usa la etiqueta libre.
+      .seat-row(v-for="(seat, index) in seats" :key="seat.uuid || `new-${index}`")
+        input.seat-part(v-model="seat.zone" type="text" maxlength="40" placeholder="Zona" :aria-label="`Zona del asiento ${index + 1}`")
+        input.seat-part(v-model="seat.row" type="text" maxlength="10" placeholder="Fila" :aria-label="`Fila del asiento ${index + 1}`")
+        input.seat-part(v-model="seat.number" type="text" maxlength="10" placeholder="Número" :aria-label="`Número del asiento ${index + 1}`")
+        input.seat-label(v-if="!hasSeatParts(seat)" v-model="seat.label" type="text" placeholder="Etiqueta, ej. A1" :aria-label="`Etiqueta del asiento ${index + 1}`")
+        span.seat-preview(v-else) {{ composeSeatLabel(seat) }}
+        code.seat-uuid(v-if="seat.uuid") {{ seat.uuid }}
         BaseButton(variant="danger" size="sm" type="button" @click="removeSeat(seat)") Quitar
       .save-action
         SaveState(:state="seatsSaveState")
@@ -72,6 +78,7 @@ import SeatMapPicker from '@/components/SeatMapPicker.vue'
 import VenueMapCanvasEditor from '@/components/VenueMapCanvasEditor.vue'
 import { getConference, setVenueMap, getConferenceSeatMap, defineVenueSeats, generateSeatLayout, getVenueMapConfig, setVenueMapConfig, cloneVenueMap, getConferences } from '@/services/api/usersApi'
 import type { VenueSeat } from '@/services/api/types'
+import { composeSeatLabel, hasSeatParts } from '@/utils/seatLabel'
 import { useAuthStore } from '@/features/auth/authStore'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import FeedbackMessage from '@/components/ui/FeedbackMessage.vue'
@@ -79,7 +86,17 @@ import LoadingState from '@/components/ui/LoadingState.vue'
 import SaveState from '@/components/ui/SaveState.vue'
 import SeatMapCanvasPicker from '@/components/SeatMapCanvasPicker.vue'
 
-interface EditableSeat { uuid: string | null, label: string, x: number, y: number, occupied: boolean }
+interface EditableSeat { uuid: string | null, label: string, zone?: string | null, row?: string | null, number?: string | null, x: number, y: number, occupied: boolean }
+
+function editable(s: { uuid: string | null, label: string, zone?: string | null, row?: string | null, number?: string | null, x: number, y: number, occupied?: boolean }): EditableSeat {
+  return { uuid: s.uuid, label: s.label, zone: s.zone ?? null, row: s.row ?? null, number: s.number ?? null, x: s.x, y: s.y, occupied: Boolean(s.occupied) }
+}
+
+/** Lo que se envía al backend: el texto visible se deriva de zona/fila/número si existen. */
+function toPayload(s: EditableSeat) {
+  const part = (v?: string | null) => (v ?? '').toString().trim() || null
+  return { uuid: s.uuid, label: composeSeatLabel(s), zone: part(s.zone), row: part(s.row), number: part(s.number), x: s.x, y: s.y }
+}
 
 export default {
   name: 'VenueMapEditorPage',
@@ -127,7 +144,7 @@ export default {
           getVenueMapConfig(props.conferenceId as string, auth.state.token as string)
         ])
         imageBase64.value = conf.venueMapBase64 || ''
-        seats.value = seatMap.map((s: VenueSeat) => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: s.occupied }))
+        seats.value = seatMap.map((s: VenueSeat) => editable(s))
         initialImageBase64.value = imageBase64.value
         initialSeatsSnapshot.value = seatsSnapshot(seats.value)
         conferenceName.value = conf.name || ''
@@ -136,7 +153,7 @@ export default {
         layoutJson.value = mapConfig.layoutJson || '{}'
         initialLayoutSnapshot.value = layoutJson.value
         initialVenueMapEngine.value = venueMapEngine.value
-        canvasSeats.value = seatMap.map((s: VenueSeat) => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: s.occupied }))
+        canvasSeats.value = seatMap.map((s: VenueSeat) => editable(s))
         initialCanvasSnapshot.value = seatsSnapshot(canvasSeats.value)
         cloneableConferences.value = (await getConferences(auth.state.token as string))
           .filter((event: any) => event.uuid !== props.conferenceId && event.createdByUserUuid === auth.state.userUuid)
@@ -180,7 +197,7 @@ export default {
       generatingAi.value = true; aiError.value = ''
       try {
         const generated = await generateSeatLayout(props.conferenceId as string, aiDescription.value, auth.state.token as string)
-        seats.value = generated.map((s) => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: false }))
+        seats.value = generated.map((s) => editable({ ...s, occupied: false }))
         seatsSaved.value = false
       } catch (e: any) {
         aiError.value = e.response?.status === 503
@@ -194,9 +211,9 @@ export default {
     async function saveSeats() {
       savingSeats.value = true; seatsError.value = ''; seatsSaved.value = false
       try {
-        const payload = seats.value.map((s) => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y }))
+        const payload = seats.value.map(toPayload)
         const saved = await defineVenueSeats(props.conferenceId as string, payload, auth.state.token as string)
-        seats.value = saved.map((s) => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: false }))
+        seats.value = saved.map((s) => editable({ ...s, occupied: false }))
         initialSeatsSnapshot.value = seatsSnapshot(seats.value)
         seatsSaved.value = true
       } catch (e: any) {
@@ -213,9 +230,9 @@ export default {
       savingCanvas.value = true; canvasError.value = ''; canvasSaved.value = false
       try {
         const saved = await defineVenueSeats(props.conferenceId as string,
-          canvasSeats.value.map(({ uuid, label, x, y }) => ({ uuid, label, x, y })), auth.state.token)
+          canvasSeats.value.map(toPayload), auth.state.token)
         await setVenueMapConfig(props.conferenceId as string, venueMapEngine.value, layoutJson.value, auth.state.token)
-        canvasSeats.value = saved.map(s => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: s.occupied }))
+        canvasSeats.value = saved.map(s => editable(s))
         initialCanvasSnapshot.value = seatsSnapshot(canvasSeats.value)
         initialLayoutSnapshot.value = layoutJson.value
         canvasSaved.value = true
@@ -230,7 +247,7 @@ export default {
         const config = await cloneVenueMap(props.conferenceId as string, cloneSourceUuid.value, auth.state.token)
         const clonedSeats = await getConferenceSeatMap(props.conferenceId as string, auth.state.token)
         venueMapEngine.value = config.engine; layoutJson.value = config.layoutJson
-        canvasSeats.value = clonedSeats.map(s => ({ uuid: s.uuid, label: s.label, x: s.x, y: s.y, occupied: s.occupied }))
+        canvasSeats.value = clonedSeats.map(s => editable(s))
         initialCanvasSnapshot.value = seatsSnapshot(canvasSeats.value); initialLayoutSnapshot.value = layoutJson.value
         initialVenueMapEngine.value = venueMapEngine.value
         editorKey.value += 1; canvasSaved.value = true
@@ -239,18 +256,18 @@ export default {
     }
 
     function applyCanvasSeats(canvasSeats: any[]) {
-      seats.value = canvasSeats.map((s, idx) => ({
+      seats.value = canvasSeats.map((s, idx) => editable({
         uuid: null,
         label: s.label || `Asiento ${idx + 1}`,
+        zone: s.zone, row: s.row, number: s.number,
         x: s.x,
-        y: s.y,
-        occupied: false
+        y: s.y
       }))
       showingCanvasEditor.value = true
     }
 
     function seatsSnapshot(value: EditableSeat[]) {
-      return JSON.stringify(value.map(({ uuid, label, x, y }) => ({ uuid, label, x, y })))
+      return JSON.stringify(value.map(toPayload))
     }
 
     const mapSaveState = computed(() => {
@@ -282,7 +299,7 @@ export default {
       venueMapEngine, layoutJson, canvasSeats, savingCanvas, canvasSaveState, canvasError, editorKey,
       cloneableConferences, cloneSourceUuid, cloningMap,
       onImageSelected, saveMap, addSeat, removeSeat, saveSeats, generateWithAi, applyCanvasSeats, breadcrumbItems,
-      onCanvasSeatsChange, onLayoutChange, saveCanvasMap, cloneExistingMap
+      onCanvasSeatsChange, onLayoutChange, saveCanvasMap, cloneExistingMap, composeSeatLabel, hasSeatParts
     }
   }
 }
@@ -300,6 +317,10 @@ h2 { color: var(--color-heading); margin-bottom: 16px; }
 .ai-description { padding: 8px 10px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; font-family: inherit; resize: vertical; }
 .seat-list { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
 .seat-row { display: flex; gap: 8px; align-items: center; }
+.seat-part { width: 88px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; }
+.seat-preview { flex: 1; font-size: 0.85rem; font-weight: 600; color: var(--color-heading); }
+.seat-uuid { font-size: 0.7rem; color: var(--color-text-muted); word-break: break-all; max-width: 180px; }
+.seat-row { flex-wrap: wrap; }
 .seat-label { flex: 1; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; }
 .clone-controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .clone-controls select { flex:1; min-width:220px; }
