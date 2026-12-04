@@ -25,7 +25,13 @@ main.enrollment-page
       FeedbackMessage(v-if="error" :message="error" tone="error")
     template(v-else)
       p(role="status") Este boleto ya está vinculado a este dispositivo. El código cambia cada 30 segundos.
-      .presentation-qr(v-if="presentation") TicketQr(:ticket-code="presentation" :show-code="false")
+      p.seat(v-if="seatUuid")
+        | Asiento: 
+        strong {{ seatLabel || 'Asiento asignado' }}
+        |  · 
+        code.seat-uuid {{ seatUuid }}
+      .presentation-qr(v-if="presentation")
+        TicketQr(:ticket-code="presentation" :show-code="false")
       p.help Conserva este dispositivo. Si lo pierdes, tendrás que verificar el correo asignado para reemplazarlo.
 </template>
 
@@ -58,6 +64,8 @@ export default {
     const needsReplacement = ref(false)
     const replaceOldestConfirmed = ref(false)
     const presentation = ref('')
+    const seatUuid = ref('')
+    const seatLabel = ref('')
     let timer: number | undefined
     let privateKey: CryptoKey | null = null
     let ticketUuid = ''
@@ -90,6 +98,8 @@ export default {
           replaceOldest: replaceOldestConfirmed.value
         }, auth.state.token)
         ticketUuid = result.ticket.uuid
+        seatUuid.value = result.ticket.seatUuid || ''
+        seatLabel.value = result.ticket.seatLabel || ''
         credentialUuid = result.credentialUuid
         privateKey = keys.privateKey
         await storeTicketDeviceKey(ticketUuid, credentialUuid, privateKey)
@@ -111,7 +121,7 @@ export default {
 
     onMounted(() => { timer = window.setInterval(() => void refreshPresentation(), 30_000) })
     onBeforeUnmount(() => { if (timer) window.clearInterval(timer) })
-    return { ticketCode, linkToken, challengeId, otp, displayName, deviceLabel, busy, activated, error, presentation, needsReplacement, replaceOldestConfirmed, sendOtp, activate }
+    return { seatUuid, seatLabel, ticketCode, linkToken, challengeId, otp, displayName, deviceLabel, busy, activated, error, presentation, needsReplacement, replaceOldestConfirmed, sendOtp, activate }
   }
 }
 </script>
@@ -119,5 +129,5 @@ export default {
 <style scoped>
 .enrollment-page{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--color-bg,#f4f5f8)}
 .enrollment-card{width:min(100%,520px);display:grid;gap:14px;padding:clamp(22px,5vw,36px);border-radius:20px;background:var(--color-surface,#fff);box-shadow:0 16px 48px #1112}
-label{font-weight:650}input{min-height:44px;padding:10px 12px;border:1px solid var(--color-border,#ccd0da);border-radius:8px;font:inherit}.help{color:var(--color-text-muted,#656b78)}.presentation-qr{justify-self:center;background:white;padding:8px}
+label{font-weight:650}input{min-height:44px;padding:10px 12px;border:1px solid var(--color-border,#ccd0da);border-radius:8px;font:inherit}.help{color:var(--color-text-muted,#656b78)}.presentation-qr{justify-self:center;background:white;padding:8px}.seat{margin:0;font-size:1.05rem}.seat-uuid{font-size:.8rem;word-break:break-all;color:var(--color-text-muted,#656b78)}
 </style>

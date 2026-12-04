@@ -605,7 +605,7 @@ public class TicketUseCase {
         if (!membershipRepository.exists(userUuid, conferenceUuid)) {
             membershipRepository.recordJoin(new ConferenceMembership(userUuid, conferenceUuid, conference.getName(), conference.getFriendlyId()));
         }
-        return ticket;
+        return withSeatLabel(ticket);
     }
 
     /**

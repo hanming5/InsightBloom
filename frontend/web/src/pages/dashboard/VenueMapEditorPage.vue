@@ -318,7 +318,7 @@ h2 { color: var(--color-heading); margin-bottom: 16px; }
 .seat-list { margin: 16px 0; display: flex; flex-direction: column; gap: 6px; }
 .seat-row { display: flex; gap: 8px; align-items: center; }
 .seat-part { width: 88px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; }
-.seat-preview { flex: 1; font-size: 0.85rem; font-weight: 600; color: var(--color-heading); }
+.seat-preview { flex: 1 1 220px; min-width: 200px; font-size: 0.85rem; font-weight: 600; color: var(--color-heading); }
 .seat-uuid { font-size: 0.7rem; color: var(--color-text-muted); word-break: break-all; max-width: 180px; }
 .seat-row { flex-wrap: wrap; }
 .seat-label { flex: 1; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: 6px; font-size: 0.85rem; }
