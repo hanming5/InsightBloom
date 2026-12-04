@@ -293,7 +293,7 @@ export async function getPublicConference(friendlyId: string, token?: string | n
   return res.data.data
 }
 
-export async function requestPublicTicket(friendlyId: string, token: string, options: { maxDevices?: number, enrollmentMethod?: string, inviteToken?: string } = {}): Promise<Ticket> {
+export async function requestPublicTicket(friendlyId: string, token: string, options: { maxDevices?: number, enrollmentMethod?: string, inviteToken?: string, seatUuid?: string } = {}): Promise<Ticket> {
   const res = await axios.post(
     `/api/users/api/v1/conferences/public/${encodeURIComponent(friendlyId)}/tickets`, options, authHeader(token)
   )

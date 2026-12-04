@@ -19,6 +19,16 @@ public final class TicketEmailTemplate {
 
     public static String render(final String eventName, final String ticketUrl,
                                  final String qrSource, final String ticketCode) {
+        return render(eventName, ticketUrl, qrSource, ticketCode, null, null);
+    }
+
+    /**
+     * Igual que {@link #render(String, String, String, String)} con el asiento asignado. El UUID
+     * del asiento se incluye siempre junto a su nombre para poder cotejarlo en la entrada.
+     */
+    public static String render(final String eventName, final String ticketUrl,
+                                 final String qrSource, final String ticketCode,
+                                 final String seatLabel, final String seatUuid) {
         final String safeEventName = escapeHtml(eventName);
         final String safeUrl = escapeHtml(ticketUrl);
         final String safeCode = escapeHtml(ticketCode);
@@ -29,6 +39,7 @@ public final class TicketEmailTemplate {
                 + "<div style=\"color:" + ACCENT + ";font-weight:700;font-size:13px;letter-spacing:1px;text-transform:uppercase;margin-bottom:4px;\">"
                 + "◈ InsightBloom — Boleto de acceso</div>"
                 + "<h1 style=\"color:" + TEXT_MAIN + ";font-size:22px;margin:8px 0 20px;line-height:1.3;\">" + safeEventName + "</h1>"
+                + seatBlock(seatLabel, seatUuid)
                 + "<div style=\"background:#fff;border-radius:12px;padding:16px;display:inline-block;\">"
                 + "<img src=\"" + escapeHtml(qrSource) + "\" width=\"220\" height=\"220\" alt=\"Código QR del boleto\" style=\"display:block;\">"
                 + "</div>"
@@ -40,6 +51,17 @@ public final class TicketEmailTemplate {
                 + "</div>"
                 + "<p style=\"color:" + TEXT_MUTED + ";font-size:11px;margin-top:20px;\">Presenta este QR o el código manual en la entrada.</p>"
                 + "</td></tr></table></body></html>";
+    }
+
+    /** Bloque del asiento; vacío en boletos de acceso general. */
+    public static String seatBlock(final String seatLabel, final String seatUuid) {
+        if (seatUuid == null || seatUuid.isBlank()) return "";
+        final String label = seatLabel == null || seatLabel.isBlank() ? "Asiento asignado" : seatLabel;
+        return "<div style=\"margin:0 0 20px;\">"
+                + "<p style=\"color:" + TEXT_MUTED + ";font-size:12px;margin:0 0 4px;text-transform:uppercase;letter-spacing:1px;\">Asiento</p>"
+                + "<p style=\"color:" + TEXT_MAIN + ";font-size:24px;font-weight:700;margin:0;\">" + escapeHtml(label) + "</p>"
+                + "<code style=\"color:" + TEXT_MUTED + ";font-size:12px;word-break:break-all;\">" + escapeHtml(seatUuid) + "</code>"
+                + "</div>";
     }
 
     private static String escapeHtml(final String value) {

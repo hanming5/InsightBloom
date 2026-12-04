@@ -169,6 +169,27 @@ class TicketSeatAssignmentTest {
     }
 
     @Test
+    void seatedBatchTakesTheNextFreeSeatsInNaturalOrder() {
+        final VenueSeat a10 = new VenueSeat(event.getUuid(), "Fila A · 10", .3, .1);
+        seats.save(a10);
+        useCase.issue(event.getUuid(), "owner", null, a1.getUuid());
+
+        final List<Ticket> batch = useCase.issueBatchProtected(event.getUuid(), "owner", 2, 1, "ONE_TIME_LINK");
+
+        assertEquals(List.of(a2.getUuid(), a10.getUuid()), batch.stream().map(Ticket::getSeatUuid).toList());
+        assertEquals(List.of("Fila A · 2", "Fila A · 10"), batch.stream().map(Ticket::getSeatLabel).toList());
+    }
+
+    @Test
+    void seatedBatchIssuesNothingWhenThereAreNotEnoughFreeSeats() {
+        useCase.issue(event.getUuid(), "owner", null, a1.getUuid());
+
+        assertEquals("not_enough_free_seats", assertThrows(IllegalStateException.class,
+                () -> useCase.issueBatchProtected(event.getUuid(), "owner", 2, 1, "ONE_TIME_LINK")).getMessage());
+        assertEquals(1, tickets.findByConference(event.getUuid()).size());
+    }
+
+    @Test
     void indexIsNotCreatedOverExistingDuplicatesAndTheServiceStillStarts(@TempDir final Path otherDir) throws SQLException {
         final DatabaseManager legacy = new DatabaseManager(otherDir.resolve("legacy.db").toString());
         legacy.initialize();

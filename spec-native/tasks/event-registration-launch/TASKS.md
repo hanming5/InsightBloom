@@ -64,6 +64,8 @@ validation = ["Test de migración con asientos existentes", "mvn -pl insightbloo
 
 ### TASK-REG-0003 — Asiento visible en boleto, correo y QR
 
+> **Update 2026-12-04T18:44:47Z:** Correo del boleto y de activación ya muestran nombre y UUID del asiento (TicketEmailTemplateSeatTest). Queda solo el formato Zona · Fila · Asiento, que depende de TASK-REG-0002.
+
 > **Update 2026-12-04T18:01:05Z:** Hecho: seatLabel en boleto web, en /tickets/me, en emisión y en el manifiesto offline firmado. Falta: texto del asiento en el correo del boleto, y formato Zona · Fila · Asiento (depende de TASK-REG-0002; hoy se muestra el label existente). La carga canónica firmada sigue llevando seatUuid; no se cambió para no romper firmas existentes.
 
 ```toml
@@ -98,12 +100,13 @@ completion_evidence = ["Commit siguiente a 71b8b382 en feat/event-registration-s
 ```toml
 id = "TASK-REG-0005"
 title = "Emitir boletos con asiento sin teclear UUIDs"
-state = "in_progress"
+state = "done"
 owner = ""
 dependencies = ["TASK-REG-0002"]
 expected_files = ["frontend/web/src/pages/dashboard/TicketManagementPage.vue", "frontend/web/src/pages/public/PublicTicketCheckoutPage.vue", "backend/services/insightbloom-users (TicketUseCase, ReserveSeatUseCase)"]
 close_criteria = "El organizador elige el asiento en el mapa; el lote en SEATED asigna asientos libres por zona u orden; la inscripción pública permite elegir asiento; R1 se cumple bajo concurrencia."
 validation = ["Test de dominio: SEATED sin asiento rechazado", "Test de concurrencia: dos boletos al mismo asiento, uno falla"]
+completion_evidence = ["Rama feat/event-registration-checkout-seats. Selector de asiento al emitir (PR #181); compra pública con mapa y seatUuid obligatorio en SEATED; lote protegido en SEATED con asientos libres en orden natural, todo o nada. Pruebas: TicketSeatAssignmentTest (lote en orden A2 antes de A10, lote sin asientos suficientes no emite nada), TicketNaturalOrderTest, PublicTicketCheckoutPage.seats.test.ts (3 casos). mvn insightbloom-users: 460 pruebas, 0 fallas. Concurrencia: índice único del PR #181. Falta verificación en staging."]
 ```
 
 ### TASK-REG-0006 — Crear evento en pasos cortos con borrador por IA

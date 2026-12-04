@@ -941,7 +941,7 @@ public class ConferenceHandler extends BaseResourceHandler {
                                         String scheduleMarkdown, String scheduleLayout,
                                         String publicTheme, String organizerPhotoBase64,
                                         String ticketPrice, String ticketCurrency,
-                                        boolean hasTicket) {}
+                                        boolean hasTicket, String uuid, String seatingMode) {}
 
     private PublicConferenceView publicView(final Conference conference) {
         return publicView(conference, null);
@@ -983,7 +983,10 @@ public class ConferenceHandler extends BaseResourceHandler {
                 conference.getPublicTheme(),
                 userRepository.findByUuid(conference.getCreatedByUserUuid())
                         .map(user -> user.getPublicProfilePhotoBase64()).orElse(null),
-                conference.getTicketPrice(), conference.getTicketCurrency(), hasTicket);
+                conference.getTicketPrice(), conference.getTicketCurrency(), hasTicket,
+                // El uuid ya es público en el agregado del evento; seatingMode permite elegir
+                // asiento al adquirir el boleto.
+                conference.getUuid(), conference.getSeatingMode());
     }
 
     private boolean isListedWithValidTicketing(final Conference event) {
@@ -1114,14 +1117,17 @@ public class ConferenceHandler extends BaseResourceHandler {
             if (ticketUseCase.isPublicTicketSoldOut(conference)) {
                 sendError(jx, 409, "ticket_sold_out", "Los boletos de este evento se agotaron"); return true;
             }
+            final String requestedSeat = purchaseBody.get("seatUuid") instanceof String seat && !seat.isBlank() ? seat : null;
             final var issued = ticketUseCase.issueProtected(conference.getUuid(), validation.subjectUuid(),
-                    buyer.getEmail(), null, requestedMaxDevices, requestedEnrollment);
+                    buyer.getEmail(), requestedSeat, requestedMaxDevices, requestedEnrollment);
             sendOk(jx, 201, issued);
         } catch (final IllegalStateException e) {
             final boolean soldOut = "capacity_exceeded".equals(e.getMessage());
-            final int status = soldOut ? 409 : 400;
+            final boolean seatTaken = "seat_already_taken".equals(e.getMessage());
+            final int status = soldOut || seatTaken ? 409 : 400;
             sendError(jx, status, soldOut ? "ticket_sold_out" : e.getMessage(),
-                    soldOut ? "Los boletos de este evento se agotaron" : e.getMessage());
+                    soldOut ? "Los boletos de este evento se agotaron"
+                            : seatTaken ? "Ese asiento acaba de ocuparse; elige otro" : e.getMessage());
         } catch (final IllegalArgumentException e) {
             sendError(jx, 404, e.getMessage(), e.getMessage());
         } catch (final Exception e) {
@@ -2523,6 +2529,8 @@ public class ConferenceHandler extends BaseResourceHandler {
                 case "capability_not_available" -> "Este evento no tiene habilitada la emisión de boletos.";
                 case "seat_required" -> "Debes seleccionar un asiento para este evento.";
                 case "seat_not_allowed" -> "Este evento no utiliza asientos; elimina el UUID de asiento.";
+                case "seat_already_taken" -> "Ese asiento ya tiene un boleto vigente. Elige otro.";
+                case "not_enough_free_seats" -> "No quedan suficientes asientos libres para ese lote.";
                 case "conference_expired" -> "El evento ya terminó y no admite nuevos boletos.";
                 case "ticket_sales_closed" -> "La adquisición pública de boletos está cerrada para este evento.";
                 default -> "No fue posible emitir el boleto. Revisa la configuración y el aforo del evento.";

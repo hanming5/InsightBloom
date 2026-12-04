@@ -139,6 +139,48 @@ public class TicketUseCase {
         return labels;
     }
 
+    /**
+     * Los primeros {@code quantity} asientos libres, ordenados por su texto con números en
+     * orden natural ("A2" antes que "A10"). Falla si no alcanzan, antes de emitir nada.
+     */
+    private List<String> freeSeatsInOrder(final String conferenceUuid, final int quantity) {
+        if (venueSeatRepository == null) throw new IllegalStateException("seat_required");
+        final Set<String> occupied = occupiedSeatUuids(conferenceUuid);
+        final List<String> free = venueSeatRepository.findByConference(conferenceUuid).stream()
+                .filter(seat -> !occupied.contains(seat.getUuid()))
+                .sorted((a, b) -> naturalCompare(a.getLabel(), b.getLabel()))
+                .map(dev.rafex.insightbloom.users.domain.model.VenueSeat::getUuid)
+                .toList();
+        if (free.size() < quantity) throw new IllegalStateException("not_enough_free_seats");
+        return free.subList(0, quantity);
+    }
+
+    static int naturalCompare(final String left, final String right) {
+        final String a = left == null ? "" : left;
+        final String b = right == null ? "" : right;
+        int i = 0, j = 0;
+        while (i < a.length() && j < b.length()) {
+            final char ca = a.charAt(i);
+            final char cb = b.charAt(j);
+            if (Character.isDigit(ca) && Character.isDigit(cb)) {
+                int ei = i; while (ei < a.length() && Character.isDigit(a.charAt(ei))) ei++;
+                int ej = j; while (ej < b.length() && Character.isDigit(b.charAt(ej))) ej++;
+                final String na = a.substring(i, ei).replaceFirst("^0+(?=.)", "");
+                final String nb = b.substring(j, ej).replaceFirst("^0+(?=.)", "");
+                final int byLength = Integer.compare(na.length(), nb.length());
+                if (byLength != 0) return byLength;
+                final int byDigits = na.compareTo(nb);
+                if (byDigits != 0) return byDigits;
+                i = ei; j = ej;
+            } else {
+                final int byChar = Character.compare(Character.toLowerCase(ca), Character.toLowerCase(cb));
+                if (byChar != 0) return byChar;
+                i++; j++;
+            }
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
     /** Agrega el texto visible del asiento a los boletos que tienen uno. */
     public List<Ticket> withSeatLabels(final String conferenceUuid, final List<Ticket> tickets) {
         if (venueSeatRepository == null || tickets.stream().noneMatch(t -> t.getSeatUuid() != null)) return tickets;
@@ -408,13 +450,17 @@ public class TicketUseCase {
         if ("EMAIL_OTP".equals(enrollmentMethod)) throw new IllegalArgumentException("ticket_recipient_email_required");
         final Conference conference = conference(conferenceUuid);
         ensureConferenceActive(conference);
-        if (!hasCapability(conference, EventCapability.TICKETING_GENERAL)) throw new IllegalStateException("capability_not_available");
-        if ("SEATED".equals(conference.getSeatingMode())) throw new IllegalStateException("seat_required");
+        final boolean seated = "SEATED".equals(conference.getSeatingMode());
+        final EventCapability capability = seated ? EventCapability.TICKETING_SEATED : EventCapability.TICKETING_GENERAL;
+        if (!hasCapability(conference, capability)) throw new IllegalStateException("capability_not_available");
         if (conference.getCapacity() != null && quantity > Math.max(0, conference.getCapacity() - conference.getReservedCount()))
             throw new IllegalStateException("capacity_exceeded");
+        // En SEATED cada boleto del lote recibe el siguiente asiento libre en orden de lectura.
+        final List<String> seatPlan = seated ? freeSeatsInOrder(conferenceUuid, quantity) : null;
         final List<Ticket> issued = new java.util.ArrayList<>(quantity);
         try {
-            for (int i = 0; i < quantity; i++) issued.add(issue(conferenceUuid, issuerUuid, null, null, maxDevices, enrollmentMethod));
+            for (int i = 0; i < quantity; i++) issued.add(issue(conferenceUuid, issuerUuid, null,
+                    seatPlan == null ? null : seatPlan.get(i), maxDevices, enrollmentMethod));
         } catch (final RuntimeException e) {
             for (final Ticket ticket : issued) { try { revoke(conferenceUuid, ticket.getUuid(), issuerUuid); } catch (final RuntimeException ignored) { } }
             throw e;
@@ -788,9 +834,13 @@ public class TicketUseCase {
             final String setupUrl = frontendBaseUrl.replaceAll("/$", "") + "/ticket-enroll?event="
                     + java.net.URLEncoder.encode(conference.getUuid(), java.nio.charset.StandardCharsets.UTF_8)
                     + "&ticketCode=" + java.net.URLEncoder.encode(ticket.getTicketCode(), java.nio.charset.StandardCharsets.UTF_8);
+            final Ticket seated = withSeatLabel(ticket);
             final String html = "<p>Completa la activación de tu boleto para " + escapeHtml(conference.getName())
-                    + ". Abre el enlace y valida el código que enviaremos a este correo.</p><p><a href=\""
-                    + setupUrl + "\">Activar mi boleto</a></p>";
+                    + ". Abre el enlace y valida el código que enviaremos a este correo.</p>"
+                    + (seated.getSeatUuid() == null ? "" : "<p>Tu asiento: <strong>"
+                        + escapeHtml(seated.getSeatLabel() == null ? "Asiento asignado" : seated.getSeatLabel())
+                        + "</strong> · <code>" + escapeHtml(seated.getSeatUuid()) + "</code></p>")
+                    + "<p><a href=\"" + setupUrl + "\">Activar mi boleto</a></p>";
             emailPort.sendHtml(ticket.getRecipientEmail(), "Activa tu boleto para " + conference.getName(), html);
         } catch (final Exception ignored) { }
     }
@@ -864,7 +914,9 @@ public class TicketUseCase {
                     + "/ticket?ticket=" + ticket.getTicketCode();
             final byte[] qrPng = TicketQrGenerator.toPngBytes(!ticket.isDeviceProtected() && qrTicket.getSignedQrCode() != null
                     ? qrTicket.getSignedQrCode() : ticketUrl);
-            final String html = TicketEmailTemplate.render(conference.getName(), ticketUrl, "cid:ticket-qr", ticket.getTicketCode());
+            final Ticket seated = withSeatLabel(ticket);
+            final String html = TicketEmailTemplate.render(conference.getName(), ticketUrl, "cid:ticket-qr", ticket.getTicketCode(),
+                    seated.getSeatLabel(), seated.getSeatUuid());
             emailPort.sendHtml(email, "Tu boleto para " + conference.getName(), html,
                     List.of(new EmailPort.EmailAttachment("ticket-qr.png", "image/png", qrPng, "ticket-qr")));
         } catch (Exception ignored) { }
