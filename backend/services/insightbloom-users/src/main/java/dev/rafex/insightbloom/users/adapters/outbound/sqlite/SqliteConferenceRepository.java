@@ -390,7 +390,7 @@ public class SqliteConferenceRepository implements ConferenceRepository {
         try (PreparedStatement mode = conn.prepareStatement("SELECT mode FROM conference_ticket_signing_modes WHERE conference_uuid=?")) {
             mode.setString(1, conference.getUuid());
             try (ResultSet modeRow = mode.executeQuery()) {
-                conference.setTicketSigningMode(modeRow.next() ? modeRow.getString(1) : "ORGANIZER");
+                conference.setTicketSigningMode(modeRow.next() ? modeRow.getString(1) : "PLATFORM");
             }
         }
         conference.setCertificateEngine(rs.getString("certificate_engine"));

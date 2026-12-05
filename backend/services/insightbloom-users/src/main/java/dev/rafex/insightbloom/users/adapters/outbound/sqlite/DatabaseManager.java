@@ -260,7 +260,7 @@ public class DatabaseManager {
             stmt.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS conference_ticket_signing_modes (
                     conference_uuid TEXT PRIMARY KEY,
-                    mode TEXT NOT NULL DEFAULT 'ORGANIZER'
+                    mode TEXT NOT NULL DEFAULT 'PLATFORM'
                 )
                 """);
 

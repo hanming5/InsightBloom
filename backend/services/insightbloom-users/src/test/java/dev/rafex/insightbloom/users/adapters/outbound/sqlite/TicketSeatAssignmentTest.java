@@ -49,6 +49,7 @@ class TicketSeatAssignmentTest {
         seats = new SqliteVenueSeatRepository(db);
         reservations = new SqliteReservationRepository(db);
         event = new Conference("concierto", "Concierto", "owner");
+        event.setTicketSigningMode("ORGANIZER");
         event.setSeatingMode("SEATED");
         conferences.save(event);
         a1 = new VenueSeat(event.getUuid(), "Fila A · 1", .1, .1);
@@ -102,6 +103,7 @@ class TicketSeatAssignmentTest {
     @Test
     void seatFromAnotherEventIsRejected() {
         final Conference other = new Conference("otro", "Otro", "owner");
+        other.setTicketSigningMode("ORGANIZER");
         conferences.save(other);
         final VenueSeat foreign = new VenueSeat(other.getUuid(), "B1", .5, .5);
         seats.save(foreign);
