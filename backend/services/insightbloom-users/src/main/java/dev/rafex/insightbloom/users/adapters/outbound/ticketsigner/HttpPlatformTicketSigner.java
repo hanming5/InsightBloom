@@ -10,9 +10,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Authenticated users-to-signer client. The private key is never part of this protocol. */
 public final class HttpPlatformTicketSigner implements PlatformTicketSigner {
+    private static final Logger LOG = Logger.getLogger(HttpPlatformTicketSigner.class.getName());
     private final URI endpoint;
     private final String token;
     // HTTP/1.1 explícito: con el valor por defecto (HTTP/2) el cliente pide un upgrade h2c sobre
@@ -36,8 +39,11 @@ public final class HttpPlatformTicketSigner implements PlatformTicketSigner {
                     .header("Authorization", "Bearer " + token)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body)).build();
-            final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) throw new IllegalStateException("ticket_signer_unavailable");
+            final HttpResponse<String> response = send(request);
+            if (response.statusCode() != 200) {
+                LOG.warning("ticket signer responded HTTP " + response.statusCode());
+                throw new IllegalStateException("ticket_signer_unavailable");
+            }
             final var json = JsonUtils.codec().readTree(response.body());
             return new Signed(json.path("keyId").asText(), json.path("publicKeySpki").asText(),
                     json.path("signature").asText());
@@ -46,7 +52,18 @@ public final class HttpPlatformTicketSigner implements PlatformTicketSigner {
             throw new IllegalStateException("ticket_signer_unavailable", e);
         } catch (final Exception e) {
             if (e instanceof IllegalStateException state) throw state;
+            LOG.log(Level.WARNING, "ticket signer call failed", e);
             throw new IllegalStateException("ticket_signer_unavailable", e);
+        }
+    }
+
+    /** Una conexión keep-alive ya cerrada falla en la primera llamada tras un rato inactivo: se reintenta una vez. */
+    private HttpResponse<String> send(final HttpRequest request) throws java.io.IOException, InterruptedException {
+        try {
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (final java.io.IOException first) {
+            LOG.log(Level.WARNING, "ticket signer call failed, retrying once", first);
+            return client.send(request, HttpResponse.BodyHandlers.ofString());
         }
     }
 }
