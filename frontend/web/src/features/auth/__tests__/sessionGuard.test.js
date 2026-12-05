@@ -6,6 +6,11 @@ describe('sessionGuard', () => {
     expect(isInvalidSessionResponse(401, { error: 'token_invalid' })).toBe(true)
   })
 
+  it('does not log out the organizer when check-in rejects a ticket presentation', () => {
+    expect(isInvalidSessionResponse(401, { error: { code: 'ticket_signature_invalid' } })).toBe(false)
+    expect(isInvalidSessionResponse(401, { error: 'ticket_device_proof_invalid' })).toBe(false)
+  })
+
   it('treats explicit account/session blocking as an invalid session', () => {
     expect(isInvalidSessionResponse(403, { error: 'account_banned' })).toBe(true)
     expect(isInvalidSessionResponse(403, { error: 'device_blocked' })).toBe(true)

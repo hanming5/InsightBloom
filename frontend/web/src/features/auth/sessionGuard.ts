@@ -43,11 +43,22 @@ function responseMessage(payload: unknown): string {
 }
 
 /**
+ * El check-in responde 401 cuando el boleto presentado es inválido (firma, prueba de
+ * dispositivo). Eso no significa que la sesión del organizador haya muerto.
+ */
+function isTicketPresentationRejection(payload: unknown): boolean {
+  if (!payload || typeof payload !== 'object') return false
+  const err = (payload as Record<string, unknown>).error
+  const code = typeof err === 'string' ? err : (err && typeof err === 'object' ? (err as Record<string, unknown>).code : '')
+  return typeof code === 'string' && /^ticket_(signature_invalid|signature_required|device_proof_invalid|device_proof_required|presentation_invalid)$/.test(code)
+}
+
+/**
  * 403 no siempre significa que la sesión murió: también representa permisos
  * insuficientes. Sólo los códigos/mensajes de revocación o bloqueo expulsan.
  */
 export function isInvalidSessionResponse(status: number, payload?: unknown): boolean {
-  if (status === 401) return true
+  if (status === 401) return !isTicketPresentationRejection(payload)
   if (status !== 403) return false
 
   const code = responseCode(payload)

@@ -70,10 +70,20 @@ export default {
     let privateKey: CryptoKey | null = null
     let ticketUuid = ''
     let credentialUuid = ''
+    let ticketSignature: string | undefined
+
+    /** Firma COSE del boleto (eventos con firma de plataforma); el check-in la exige. */
+    function extractTicketSignature(signedQrCode?: string): string | undefined {
+      if (!signedQrCode) return undefined
+      try {
+        const cose = JSON.parse(signedQrCode)?.coseSign1
+        return typeof cose === 'string' && cose ? cose : undefined
+      } catch { return undefined }
+    }
 
     async function refreshPresentation() {
       if (!privateKey || !ticketUuid || !credentialUuid) return
-      presentation.value = await createTicketPresentation(ticketUuid, credentialUuid, privateKey)
+      presentation.value = await createTicketPresentation(ticketUuid, credentialUuid, privateKey, ticketSignature)
     }
 
     async function sendOtp() {
@@ -98,6 +108,7 @@ export default {
           replaceOldest: replaceOldestConfirmed.value
         }, auth.state.token)
         ticketUuid = result.ticket.uuid
+        ticketSignature = extractTicketSignature(result.ticket.signedQrCode)
         seatUuid.value = result.ticket.seatUuid || ''
         seatLabel.value = result.ticket.seatLabel || ''
         credentialUuid = result.credentialUuid
