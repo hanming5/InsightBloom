@@ -28,6 +28,7 @@ class TicketUseCaseTest {
     void issuesPrivateTicketOnlyWithCurrentLinkVerifiedEmailAndCapacity() {
         final Conference event = new Conference("event", "Evento", "owner");
         event.setVisibility("LISTED_PRIVATE_TICKETS");
+        event.setTicketSigningMode("ORGANIZER");
         event.setCapacity(2);
         final ConferenceRepository conferences = mock(ConferenceRepository.class);
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
@@ -122,6 +123,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setCapacity(2);
         conference.setReservedCount(2);
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -141,6 +143,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setCapacity(1);
         conference.setReservedCount(1);
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -161,6 +164,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         final Instant now = Instant.now();
         final Ticket ticket = new Ticket("ticket-uuid", conference.getUuid(), "123e4567-e89b-42d3-a456-426614174000", "owner", null, null,
                 dev.rafex.insightbloom.users.domain.model.TicketStatus.CLAIMED, "attendee", now, now, null,
@@ -186,6 +190,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setTicketSalesEnabled(false);
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -206,6 +211,7 @@ class TicketUseCaseTest {
         final TicketRepository tickets = mock(TicketRepository.class);
         final EmailPort email = mock(EmailPort.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         when(email.isEnabled()).thenReturn(true);
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -248,6 +254,7 @@ class TicketUseCaseTest {
         final EmailPort email = mock(EmailPort.class);
         final ReservationRepository reservations = mock(ReservationRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         final var ticket = new Ticket(conference.getUuid(), "owner", null, null);
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -275,6 +282,7 @@ class TicketUseCaseTest {
         final EmailPort email = mock(EmailPort.class);
         final ReservationRepository reservations = mock(ReservationRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         final var alreadyClaimed = new Ticket(conference.getUuid(), "owner", null, null);
         final var secondTicket = new Ticket(conference.getUuid(), "owner", null, null);
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
@@ -361,6 +369,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setCapacity(2);
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
         when(eventTypes.findByKey("conference")).thenReturn(Optional.of(
@@ -393,6 +402,7 @@ class TicketUseCaseTest {
         final TicketRepository tickets = mock(TicketRepository.class);
         final UserRepository users = mock(UserRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setCapacity(5);
         conference.setReservedCount(3);
         final Ticket operational = Ticket.operational(conference.getUuid(), "owner", "moderator");
@@ -424,6 +434,7 @@ class TicketUseCaseTest {
         final TicketRepository tickets = mock(TicketRepository.class);
         final UserRepository users = mock(UserRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         final var revoked = new Ticket("ticket", conference.getUuid(), "code", "owner", null, null,
                 dev.rafex.insightbloom.users.domain.model.TicketStatus.REVOKED, null,
                 Instant.now(), null, null, "moderator", Instant.now());
@@ -450,6 +461,7 @@ class TicketUseCaseTest {
         final EventTypeRepository eventTypes = mock(EventTypeRepository.class);
         final TicketRepository tickets = mock(TicketRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         conference.setCapacity(2);
         final Ticket operational = Ticket.operational(conference.getUuid(), "owner", "owner");
         when(conferences.findByUuid(conference.getUuid())).thenReturn(Optional.of(conference));
@@ -514,6 +526,7 @@ class TicketUseCaseTest {
         final ReservationRepository reservations = mock(ReservationRepository.class);
         final TimezoneRepository timezones = mock(TimezoneRepository.class);
         final var conference = new dev.rafex.insightbloom.users.domain.model.Conference("event", "Evento", "owner");
+        conference.setTicketSigningMode("ORGANIZER");
         final Instant eventStart = Instant.now().minusSeconds(6 * 60 * 60);
         final var eventStartLocal = eventStart.atOffset(ZoneOffset.UTC);
         conference.setEventDate(LocalDate.from(eventStartLocal).toString());

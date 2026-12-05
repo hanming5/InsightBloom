@@ -168,7 +168,7 @@ export default {
     const visibility = ref<'PRIVATE' | 'PUBLIC' | 'HYBRID' | 'LISTED_PRIVATE_TICKETS'>('PRIVATE')
     const ticketPrice = ref('0.00')
     const ticketCurrency = ref('MXN')
-    const ticketSigningMode = ref<'PLATFORM' | 'ORGANIZER'>('ORGANIZER')
+    const ticketSigningMode = ref<'PLATFORM' | 'ORGANIZER'>('PLATFORM')
     const scheduleMarkdown = ref('')
     const scheduleLayout = ref<'LEFT' | 'RIGHT'>('RIGHT')
     const publicTheme = ref<'CLASSIC' | 'EDITORIAL' | 'MINIMAL'>('CLASSIC')
@@ -255,7 +255,7 @@ Conclusiones, encuesta y entrega de certificados.`
         visibility.value = conference.value.visibility || 'PRIVATE'
         ticketPrice.value = conference.value.ticketPrice || '0.00'
         ticketCurrency.value = conference.value.ticketCurrency || 'MXN'
-        ticketSigningMode.value = conference.value.ticketSigningMode || 'ORGANIZER'
+        ticketSigningMode.value = conference.value.ticketSigningMode || 'PLATFORM'
         scheduleMarkdown.value = conference.value.scheduleMarkdown || ''
         scheduleLayout.value = conference.value.scheduleLayout || 'RIGHT'
         publicTheme.value = conference.value.publicTheme || 'CLASSIC'

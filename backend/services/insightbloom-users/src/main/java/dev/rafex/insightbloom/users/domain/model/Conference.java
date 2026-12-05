@@ -50,8 +50,8 @@ public class Conference {
     // punto flotante y dejar el modelo listo para un proveedor de pagos posterior.
     private String ticketPrice = "0.00";
     private String ticketCurrency = "MXN";
-    // New events opt into platform-managed signing; existing migrated events remain ORGANIZER.
-    private String ticketSigningMode = "ORGANIZER"; // PLATFORM | ORGANIZER
+    // Platform-managed signing is the default; organizers opt into their own keys explicitly.
+    private String ticketSigningMode = "PLATFORM"; // PLATFORM | ORGANIZER
     // Cierra la emisión pública sin desactivar el evento ni revocar boletos existentes.
     private boolean ticketSalesEnabled = true;
     private String venueMapBase64; // imagen del recinto (data URL) para modo SEATED, nullable
